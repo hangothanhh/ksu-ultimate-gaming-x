@@ -14,6 +14,7 @@ export KGX_DATA_DIR="${KGX_DATA_DIR:-/data/adb/ksu_gaming_x}"
 . "$KGX_MODDIR/lib/spoof.sh"
 
 kgx_init_dirs
+spoof_prepare_device_guard || { kgx_log "ERROR" "compat" "Device identity check failed, skipping boot changes."; exit 1; }
 
 # Terminate any leftover gaming_daemon processes from prior temproot/soft-reboot sessions
 kgx_kill_stale_daemons

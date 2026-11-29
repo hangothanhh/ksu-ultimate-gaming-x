@@ -637,7 +637,68 @@ def create_mock_env(base: Path, variant: str = "adreno") -> dict[str, str]:
     }
 
 
+def verify_identity_and_boot_guards() -> None:
+    fixtures = (
+        ("raphael", "legacy-profile", True),
+        ("raphaelin", "", True),
+        ("", "", True),
+        ("r0s", "r0s", False),
+    )
+    for vendor, device, protect in fixtures:
+        with tempfile.TemporaryDirectory(prefix="kgx_identity_") as tmp:
+            base = Path(tmp)
+            module, data = base / "module", base / "data"
+            (module / "lib").mkdir(parents=True)
+            for name in ("common.sh", "spoof.sh"):
+                shutil.copyfile(MOD_DIR / "lib" / name, module / "lib" / name)
+            for sub in ("config", "state", "logs"):
+                (data / sub).mkdir(parents=True)
+            (data / "config/global.conf").write_text("SPOOF_ENABLED=1\n", newline="\n")
+            stale_files = [
+                module / "system.prop", data / "state/active_spoof.env",
+                data / "state/zygisk_rules.conf",
+            ]
+            for path in stale_files:
+                path.write_text("fixture\n", newline="\n")
+            env = {
+                "KGX_MODDIR": to_msys(module), "KGX_DATA_DIR": to_msys(data),
+                "TEST_VENDOR": vendor, "TEST_DEVICE": device,
+            }
+            result = run_sh(r'''
+getprop() {
+    case "$1" in
+        ro.product.vendor.device) printf '%s\n' "$TEST_VENDOR" ;;
+        ro.product.device) printf '%s\n' "$TEST_DEVICE" ;;
+    esac
+}
+. "$KGX_MODDIR/lib/common.sh"
+. "$KGX_MODDIR/lib/spoof.sh"
+spoof_prepare_device_guard || exit 6
+kgx_load_config
+printf '%s\n' "$SPOOF_ENABLED"
+if [ -f "$KGX_MODDIR/.stock_identity_only" ] && kgx_set_config SPOOF_ENABLED 1; then exit 7; fi
+''', env)
+            assert_true(result.returncode == 0, f"Identity guard failed for {vendor!r}: {result.stderr}")
+            assert_true(result.stdout.strip() == ("0" if protect else "1"), f"Unexpected identity config: {result.stdout}")
+            assert_true(all(path.exists() != protect for path in stale_files), f"Unexpected identity state for {vendor!r}")
+
+    with tempfile.TemporaryDirectory(prefix="kgx_boot_") as tmp:
+        data = Path(tmp) / "data"
+        (data / "state").mkdir(parents=True)
+        counter = data / "state/boot_counter"
+        counter.write_text("1\n", newline="\n")
+        env = {"KGX_MODDIR": to_msys(MOD_DIR), "KGX_DATA_DIR": to_msys(data)}
+        result = run_sh(r'''
+getprop() { return 0; }
+sleep() { :; }
+. "$KGX_MODDIR/service.sh"
+''', env)
+        assert_true(result.returncode == 0, f"Boot service timeout failed: {result.stderr}")
+        assert_true(counter.read_text().strip() == "1", "Boot timeout reset the incomplete boot counter")
+
+
 def stage_4_functional_e2e() -> None:
+    verify_identity_and_boot_guards()
     # --- Part A: Adreno 8 Gen 3 Mock E2E ---
     with tempfile.TemporaryDirectory(prefix="kgx_e2e_adr_") as tmp:
         base = Path(tmp)

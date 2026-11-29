@@ -14,11 +14,15 @@ All notable changes to **KSU Ultimate Gaming X** are documented in this file bas
 - Bundled `LICENSE` and `NOTICE` directly inside both `KSU-Ultimate-Gaming-X-v1.0.0.zip` and Companion APK `assets/` via `build_zip.py` / `build_apk.py` (enforced by `tests/verify_all.py` Stages 6–7).
 
 ### Changed
+- Keep stock device identity on Redmi K20 Pro / Mi 9T Pro during install, boot and configuration restore.
 - Switched repository license on `main` from MIT to **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** while keeping release binary version `v1.0.0` unchanged; updated [NOTICE](NOTICE) with static toolchain runtime licenses (`MIT OR Apache-2.0` for Rust `std`, `Apache-2.0 WITH LLVM-exception` for NDK `libc++`) and `module/module.prop` (`author=hangothanhh`, `updateJson`).
 - Credited **Google Antigravity**'s documentation and engineering assistance inside [README.md](README.md), [NOTICE](NOTICE), and [AI_CONTRIBUTIONS.md](AI_CONTRIBUTIONS.md) (documentation-only attribution without Git bot `Co-authored-by:` trailers).
 - Promoted **English** as the primary documentation language across root files, `docs/*.md`, and `.github/` templates, with full Vietnamese translations preserved under [README.vi.md](README.vi.md) and `docs/vi/`.
 - Aligned [companion/zygisk-spoof/README.md](companion/zygisk-spoof/README.md) with the actual Stock-Identity & Denylist Shield implementation (`KGX_PIShield`, `spoof_denylist.list`).
 - Made [scripts/build_rust.py](scripts/build_rust.py), [scripts/build_apk.py](scripts/build_apk.py), and [tests/verify_all.py](tests/verify_all.py) cross-platform across Windows and Linux/macOS, and **removed all 4 prebuilt ARM64/DEX binaries from Git tracking** in favor of clean from-source compilation in CI.
+
+### Fixed
+- Preserve the boot failure counter when Android does not report boot completion by the service deadline.
 
 ### Security
 - Hardened `.github/workflows/ci.yml` to compile Rust, Zygisk C++, Display DEX, APK, and ZIP cleanly from source on `ubuntu-latest`, run all 7 verification stages, enforce zero committed binaries/keys, and pin all third-party GitHub Actions (Node 24 releases) by exact commit SHA.

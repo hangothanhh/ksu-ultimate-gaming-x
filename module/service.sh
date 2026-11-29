@@ -27,7 +27,10 @@ kgx_init_dirs
 # Wait for Android boot completion (bounded 120s timeout)
 wait_sec=0
 while [ "$(getprop sys.boot_completed 2>/dev/null)" != "1" ]; do
-    [ "$wait_sec" -ge 120 ] && break
+    if [ "$wait_sec" -ge 120 ]; then
+        kgx_log "WARN" "boot_guard" "Android boot did not complete in 120s; keeping the failure count and skipping late-start tuning."
+        exit 0
+    fi
     sleep 1
     wait_sec=$((wait_sec + 1))
 done

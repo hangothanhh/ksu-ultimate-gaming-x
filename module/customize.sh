@@ -154,6 +154,10 @@ if [ -f "$MODPATH/lib/common.sh" ] && [ -f "$MODPATH/lib/spoof.sh" ]; then
     . "$MODPATH/lib/display.sh"
     . "$MODPATH/lib/spoof.sh"
 
+    spoof_prepare_device_guard || kgx_abort "! Could not secure device identity in the staged module."
+    if [ -f "$MODPATH/.stock_identity_only" ]; then
+        kgx_ui "- Using stock Android device identity. Reboot after installing this update."
+    fi
     kgx_load_config
     hw_detect_all >/dev/null 2>&1 || true
     display_migrate_original >/dev/null 2>&1 || true
