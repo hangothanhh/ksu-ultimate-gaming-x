@@ -565,6 +565,9 @@ diag_emit_raw() {
     printf 'SOC / GPU          : %s (%s) / %s (%s)\n' "${SOC_PLATFORM:-unknown}" "${SOC_VENDOR:-unknown}" "${GPU_MODEL:-unknown}" "${GPU_VENDOR:-unknown}"
     printf 'HW Tier / Max Hz   : %s / %s Hz (supported: %s)\n' "${HW_TIER:-1}" "${DISPLAY_MAX_HZ:-60}" "${DISPLAY_SUPPORTED_HZ:-60}"
     printf 'Daemon             : running=%s pid=%s\n' "$d_running" "${d_pid:-0}"
+    if [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
+        printf 'Device identity    : stock only (%s)\n' "$(cat "$KGX_MODDIR/.stock_identity_only")"
+    fi
     printf 'Active Session     : %s\n' "$active_s"
     printf 'Display Settings   : peak=%s min=%s sec_rrm=%s\n' "${peak_rr:-null}" "${min_rr:-null}" "${sec_rrm:-null}"
     printf 'Config Flags       : SAFE_MODE=%s AUTO=%s SPOOF=%s PI_SHIELD=%s EX_SETTINGS=%s DENY_CNT=%s\n' \
@@ -784,6 +787,10 @@ EOF
         [ $# -gt 0 ] && shift
         case "$action" in
             apply-global)
+                if [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
+                    printf '{"ok":false,"error":"This device must keep its stock identity for lock screen compatibility."}\n'
+                    exit 1
+                fi
                 gpid="${1:-${GLOBAL_SPOOF_PROFILE:-realme_14_5g}}"
                 kgx_sanitize_id "$gpid" || { printf '{"ok":false,"error":"Invalid profile id"}\n'; exit 1; }
                 drow="$(matcher_get_device_row "$gpid")" || { printf '{"ok":false,"error":"Unknown device profile"}\n'; exit 1; }
@@ -871,6 +878,10 @@ EOF
         case "$action" in
             get) cmd_engine_get ;;
             set)
+                if [ "${1:-}" = SPOOF_ENABLED ] && [ "${2:-}" = 1 ] && [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
+                    printf '{"ok":false,"error":"This device must keep its stock identity for lock screen compatibility."}\n'
+                    exit 1
+                fi
                 if [ "$1" = "GLOBAL_SPOOF_PROFILE" ]; then
                     matcher_get_device_row "$2" >/dev/null 2>&1 || { printf '{"ok":false,"error":"Unknown device profile"}\n'; exit 1; }
                 fi
