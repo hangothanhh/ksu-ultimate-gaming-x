@@ -10,8 +10,6 @@ Bộ tối ưu hiệu năng chơi game, điều phối xung nhiệt, bảo vệ 
 - **Công nghệ**: POSIX Shell (`module/`), Native Rust ARM64 (`companion/rust-core`, không crate ngoài), C++17 Zygisk API v4 (`companion/zygisk-spoof`), Android SDK Java + Rust JNI (`companion/android-app`)
 - **Liên kết chính thức**: [GitHub Releases](https://github.com/hangothanhh/ksu-ultimate-gaming-x/releases) · [Báo lỗi (Issues)](https://github.com/hangothanhh/ksu-ultimate-gaming-x/issues) · [Giấy phép (GNU GPLv3+)](LICENSE) · [CHANGELOG](docs/vi/CHANGELOG.md)
 
-Bản mã nguồn hiện tại giữ nhận diện gốc trên Redmi K20 Pro / Mi 9T Pro (`raphael`, `raphaelin`). Sau khi nâng cấp từ bản có đổi nhận diện, hãy khởi động lại để Android nạp lại cấu hình của ROM. Mục `Device identity` trong báo cáo chẩn đoán hiển thị khi bảo vệ này đang bật.
-
 > [!WARNING]
 > **Minh bạch về AI & Cảnh báo "AI Slop":**
 > Dự án này được phát triển và biên soạn tài liệu với **sự hỗ trợ của Google Antigravity (AI coding assistant)**, sau đó được kiểm tra thực tế trên Samsung Galaxy S22 Exynos (Android 12 / One UI 4.1) và qua bộ kiểm thử giả lập POSIX 7 stage ([tests/verify_all.py](tests/verify_all.py)).

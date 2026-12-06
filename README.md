@@ -10,8 +10,6 @@ An all-in-one gaming performance engine, thermal coordinator, display refresh-ra
 - **Tech Stack**: POSIX Shell (`module/`), Native Rust ARM64 (`companion/rust-core`, zero external crates), C++17 Zygisk API v4 (`companion/zygisk-spoof`), Pure Android SDK Java + Rust JNI (`companion/android-app`)
 - **Official Links**: [GitHub Releases](https://github.com/hangothanhh/ksu-ultimate-gaming-x/releases) · [Report Issues](https://github.com/hangothanhh/ksu-ultimate-gaming-x/issues) · [License (GNU GPLv3+)](LICENSE) · [CHANGELOG](CHANGELOG.md)
 
-The current source tree keeps stock global Android device identity on Redmi K20 Pro / Mi 9T Pro (`raphael`, `raphaelin`) for lockscreen compatibility. After upgrading from a build that changed global identity, reboot so Android reloads ROM defaults. The `Device identity` line in `kgxctl diag` indicates when this guard is active (in-process game-only Chipset/RAM spoofing via Zygisk remains independent of global `system.prop`).
-
 > [!WARNING]
 > **AI Transparency & "AI Slop" Notice:**
 > This project's codebase and documentation were developed with **assistance from Google Antigravity (AI coding assistant)**, then tested on physical hardware (Samsung Galaxy S22 Exynos, Android 12 / One UI 4.1) and verified through a 7-stage POSIX/mock test suite ([tests/verify_all.py](tests/verify_all.py)).

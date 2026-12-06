@@ -277,9 +277,6 @@ kgx_load_config() {
 
     kgx_load_config_file "$KGX_MODDIR/data/default_global.conf"
     kgx_load_config_file "$KGX_DATA_DIR/config/global.conf"
-    if [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
-        SPOOF_ENABLED=0
-    fi
 }
 
 kgx_set_config() {
@@ -289,9 +286,6 @@ kgx_set_config() {
     local tmp="$cfg.tmp.$$"
 
     kgx_is_valid_config_key "$key" || return 1
-    if [ "$key" = SPOOF_ENABLED ] && [ "$val" = 1 ] && [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
-        return 1
-    fi
 
     # Value validation by key type
     case "$key" in

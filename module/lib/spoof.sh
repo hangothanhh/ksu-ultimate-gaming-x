@@ -63,39 +63,7 @@ spoof_resolve_prop_value() {
     esac
 }
 
-# Run before installation stages system.prop and before post-fs-data applies it.
-# Look at vendor and ODM even if an older release replaced ro.product.device.
-spoof_prepare_device_guard() {
-    local prop device identified=0 reason=""
-    for prop in ro.product.vendor.device ro.product.odm.device ro.product.device; do
-        device="$(getprop "$prop" 2>/dev/null)"
-        case "$device" in
-            raphael|raphaelin) reason="Redmi K20 Pro / Mi 9T Pro"; break ;;
-            ''|unknown) ;;
-            *) identified=1 ;;
-        esac
-    done
-    if [ -z "$reason" ] && [ "$identified" = 0 ]; then
-        reason="device identity unavailable"
-    fi
-    if [ -z "$reason" ] && [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
-        # Preserve a hardware match across soft reboots. Retry an unavailable ID.
-        case "$(cat "$KGX_MODDIR/.stock_identity_only")" in
-            "device identity unavailable") rm -f "$KGX_MODDIR/.stock_identity_only" || return 1 ;;
-            *) reason="Redmi K20 Pro / Mi 9T Pro" ;;
-        esac
-    fi
-    [ -n "$reason" ] || return 0
-
-    printf '%s\n' "$reason" > "$KGX_MODDIR/.stock_identity_only" || return 1
-    rm -f "$KGX_MODDIR/system.prop" "$KGX_DATA_DIR/state/active_spoof.env" \
-        "$KGX_DATA_DIR/state/zygisk_rules.conf" || return 1
-    kgx_set_config SPOOF_ENABLED 0 || return 1
-    kgx_log "WARN" "compat" "Keeping stock Android device identity: $reason."
-}
-
 spoof_capture_original() {
-    [ ! -f "$KGX_MODDIR/.stock_identity_only" ] || return 0
     local orig_file="$KGX_DATA_DIR/state/orig_props.tsv"
     local tmp="$orig_file.tmp.$$"
     local prop val cur_model orig_model
@@ -169,7 +137,6 @@ spoof_cleanup_legacy_integrity_props() {
 }
 
 spoof_write_system_prop() {
-    [ ! -f "$KGX_MODDIR/.stock_identity_only" ] || return 1
     local profile_id="$1"
     local drow _s p_label p_brand p_mfg p_model p_device p_product
     local sp_file="$KGX_MODDIR/system.prop"
@@ -678,17 +645,6 @@ spoof_restore() {
     local orig_file="$KGX_DATA_DIR/state/orig_props.tsv"
     local active_file="$KGX_DATA_DIR/state/active_spoof.env"
     local rp_bin prop orig_val cur_val restored=0
-
-    # Never replay a snapshot from a different ROM or a previously spoofed boot.
-    # After a full reboot Android loads the ROM's own values.
-    if [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
-        if [ "$preserve_global" = "1" ] && [ "${SAFE_MODE:-0}" != "1" ]; then
-            rm -f "$KGX_MODDIR/system.prop" "$active_file" "$KGX_DATA_DIR/state/zygisk_rules.conf"
-        else
-            rm -f "$KGX_MODDIR/system.prop" "$active_file" "$KGX_DATA_DIR/state/zygisk_rules.conf" "$KGX_DATA_DIR/state/game_hw_spoof.env"
-        fi
-        return $?
-    fi
 
     kgx_load_config
     if [ "$preserve_global" = "1" ] && [ "${SAFE_MODE:-0}" != "1" ] && [ "${SPOOF_ENABLED:-1}" = "1" ]; then
