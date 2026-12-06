@@ -27,6 +27,10 @@ Khi module hoạt động trên Android, toàn bộ dữ liệu bền vững (kh
 | `PLAY_INTEGRITY_SHIELD` | `1` | Zygisk hoàn nguyên prop gốc cho GMS/Play Store/GSF/Wallet | Cần Zygisk/ReZygisk hoạt động |
 | `SPOOF_EXCLUDE_SETTINGS` | `1` | Không spoof ứng dụng Cài đặt Android/Samsung/OEM | Giúp Cài đặt hiển thị đúng thông tin gốc |
 | `GLOBAL_SPOOF_PROFILE` | `realme_14_5g` | ID thiết bị spoof mặc định từ `devices.tsv` hoặc `custom_profiles.tsv` | Cần có Zygisk hoặc `resetprop` |
+| `SPOOF_CHIPSET_ENABLED` | `1` | Bật/tắt spoof **Chipset (SoC) chỉ trong tiến trình game** qua Zygisk (`MODE_GAME_HW`) | Không đụng prop HAL/driver toàn hệ thống |
+| `SPOOF_CHIPSET_PRESET` | `auto` | Preset SoC mục tiêu (`auto` theo `GLOBAL_SPOOF_PROFILE`, hoặc ID trong `chipsets.tsv` như `sm8850`, `sm8750`, `mt6991`) | Xem danh sách bằng `kgxctl spoof chipsets` |
+| `SPOOF_RAM_ENABLED` | `1` | Bật/tắt spoof **dung lượng RAM chỉ trong game** (`sysconf`, `sysinfo`, `Process.getTotalMemory`, `/proc/meminfo`) | Không đụng `system_server` hay hạ dưới RAM thật |
+| `SPOOF_RAM_GB` | `auto` | Dung lượng RAM báo cho game (`auto` lấy `ram_gb` của profile máy, hoặc ép `8`/`12`/`16`/`24`) | Đóng mở lại game sau khi đổi |
 | `DEFAULT_MODE` | `high_performance` | Chế độ hiệu năng mặc định (`balanced`, `high_performance`, `extreme_gaming`, `battery_gaming`) | Không áp `extreme_gaming` nếu máy nóng sẵn |
 | `FPS_ENGINE_ENABLED` | `1` | Bật chỉnh GameManager (`cmd game` / `device_config game_overlay`) | Chỉ áp khi process game **chưa chạy** để tránh `killUid` |
 | `DISPLAY_AUTO_HZ` | `1` | Tự động chỉnh `min/peak_refresh_rate` theo cấu hình game | Có guard chống kẹt 60Hz và chuẩn hóa `120.1 -> 120.0` |

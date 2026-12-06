@@ -150,7 +150,7 @@ def build_zygisk_shield() -> None:
     elf_bytes = out_so.read_bytes()
     if b"libc++_shared.so" in elf_bytes:
         raise RuntimeError("arm64-v8a.so must NOT dynamically depend on libc++_shared.so!")
-    for sym in (b"com.android.settings", b"spoof_denylist.list"):
+    for sym in (b"com.android.settings", b"spoof_denylist.list", b"SOC_MODEL", b"game_hw_spoof.env", b"/proc/meminfo"):
         if sym not in elf_bytes:
             raise RuntimeError(f"Missing expected symbol {sym!r} in {out_so}")
     print(f"Built Zygisk ARM64 shield: {out_so} ({out_so.stat().st_size} bytes)")

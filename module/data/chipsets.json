@@ -1,0 +1,200 @@
+[
+  {
+    "id": "sm8850",
+    "label": "Snapdragon 8 Elite Gen 5",
+    "soc_family": "snapdragon",
+    "gpu_family": "adreno",
+    "soc_model": "SM8850",
+    "soc_manufacturer": "QTI",
+    "board_platform": "canoe",
+    "hardware": "qcom",
+    "cpuinfo_hardware": "Qualcomm Technologies, Inc SM8850"
+  },
+  {
+    "id": "sm8750",
+    "label": "Snapdragon 8 Elite",
+    "soc_family": "snapdragon",
+    "gpu_family": "adreno",
+    "soc_model": "SM8750",
+    "soc_manufacturer": "QTI",
+    "board_platform": "sun",
+    "hardware": "qcom",
+    "cpuinfo_hardware": "Qualcomm Technologies, Inc SM8750"
+  },
+  {
+    "id": "sm8650",
+    "label": "Snapdragon 8 Gen 3",
+    "soc_family": "snapdragon",
+    "gpu_family": "adreno",
+    "soc_model": "SM8650",
+    "soc_manufacturer": "QTI",
+    "board_platform": "pineapple",
+    "hardware": "qcom",
+    "cpuinfo_hardware": "Qualcomm Technologies, Inc SM8650"
+  },
+  {
+    "id": "sm8550",
+    "label": "Snapdragon 8 Gen 2",
+    "soc_family": "snapdragon",
+    "gpu_family": "adreno",
+    "soc_model": "SM8550",
+    "soc_manufacturer": "QTI",
+    "board_platform": "kalama",
+    "hardware": "qcom",
+    "cpuinfo_hardware": "Qualcomm Technologies, Inc SM8550"
+  },
+  {
+    "id": "sm8475",
+    "label": "Snapdragon 8+ Gen 1",
+    "soc_family": "snapdragon",
+    "gpu_family": "adreno",
+    "soc_model": "SM8475",
+    "soc_manufacturer": "QTI",
+    "board_platform": "taro",
+    "hardware": "qcom",
+    "cpuinfo_hardware": "Qualcomm Technologies, Inc SM8475"
+  },
+  {
+    "id": "sm8450",
+    "label": "Snapdragon 8 Gen 1",
+    "soc_family": "snapdragon",
+    "gpu_family": "adreno",
+    "soc_model": "SM8450",
+    "soc_manufacturer": "QTI",
+    "board_platform": "taro",
+    "hardware": "qcom",
+    "cpuinfo_hardware": "Qualcomm Technologies, Inc SM8450"
+  },
+  {
+    "id": "sm6650",
+    "label": "Snapdragon 6 Gen 4",
+    "soc_family": "snapdragon",
+    "gpu_family": "adreno",
+    "soc_model": "SM6650",
+    "soc_manufacturer": "QTI",
+    "board_platform": "volcano",
+    "hardware": "qcom",
+    "cpuinfo_hardware": "Qualcomm Technologies, Inc SM6650"
+  },
+  {
+    "id": "mt6991",
+    "label": "Dimensity 9400 / 9400+",
+    "soc_family": "dimensity",
+    "gpu_family": "mali",
+    "soc_model": "MT6991",
+    "soc_manufacturer": "Mediatek",
+    "board_platform": "mt6991",
+    "hardware": "mt6991",
+    "cpuinfo_hardware": "MT6991"
+  },
+  {
+    "id": "mt6989",
+    "label": "Dimensity 9300+",
+    "soc_family": "dimensity",
+    "gpu_family": "mali",
+    "soc_model": "MT6989",
+    "soc_manufacturer": "Mediatek",
+    "board_platform": "mt6989",
+    "hardware": "mt6989",
+    "cpuinfo_hardware": "MT6989"
+  },
+  {
+    "id": "mt6985",
+    "label": "Dimensity 9200+",
+    "soc_family": "dimensity",
+    "gpu_family": "mali",
+    "soc_model": "MT6985",
+    "soc_manufacturer": "Mediatek",
+    "board_platform": "mt6985",
+    "hardware": "mt6985",
+    "cpuinfo_hardware": "MT6985"
+  },
+  {
+    "id": "mt6897",
+    "label": "Dimensity 8300-Ultra",
+    "soc_family": "dimensity",
+    "gpu_family": "mali",
+    "soc_model": "MT6897",
+    "soc_manufacturer": "Mediatek",
+    "board_platform": "mt6897",
+    "hardware": "mt6897",
+    "cpuinfo_hardware": "MT6897"
+  },
+  {
+    "id": "s5e9945",
+    "label": "Samsung Exynos 2400",
+    "soc_family": "exynos",
+    "gpu_family": "xclipse",
+    "soc_model": "s5e9945",
+    "soc_manufacturer": "Samsung",
+    "board_platform": "s5e9945",
+    "hardware": "s5e9945",
+    "cpuinfo_hardware": "Samsung Exynos 2400"
+  },
+  {
+    "id": "tensor_g3",
+    "label": "Google Tensor G3",
+    "soc_family": "tensor",
+    "gpu_family": "mali",
+    "soc_model": "Tensor G3",
+    "soc_manufacturer": "Google",
+    "board_platform": "zuma",
+    "hardware": "husky",
+    "cpuinfo_hardware": "Google Tensor G3"
+  },
+  {
+    "id": "apple_a19_pro",
+    "label": "Apple A19 Pro",
+    "soc_family": "apple",
+    "gpu_family": "apple",
+    "soc_model": "Apple A19 Pro",
+    "soc_manufacturer": "Apple",
+    "board_platform": "t8150",
+    "hardware": "apple",
+    "cpuinfo_hardware": "Apple A19 Pro"
+  },
+  {
+    "id": "apple_a18_pro",
+    "label": "Apple A18 Pro",
+    "soc_family": "apple",
+    "gpu_family": "apple",
+    "soc_model": "Apple A18 Pro",
+    "soc_manufacturer": "Apple",
+    "board_platform": "t8140",
+    "hardware": "apple",
+    "cpuinfo_hardware": "Apple A18 Pro"
+  },
+  {
+    "id": "apple_a17_pro",
+    "label": "Apple A17 Pro",
+    "soc_family": "apple",
+    "gpu_family": "apple",
+    "soc_model": "Apple A17 Pro",
+    "soc_manufacturer": "Apple",
+    "board_platform": "t8130",
+    "hardware": "apple",
+    "cpuinfo_hardware": "Apple A17 Pro"
+  },
+  {
+    "id": "apple_a16",
+    "label": "Apple A16 Bionic",
+    "soc_family": "apple",
+    "gpu_family": "apple",
+    "soc_model": "Apple A16 Bionic",
+    "soc_manufacturer": "Apple",
+    "board_platform": "t8120",
+    "hardware": "apple",
+    "cpuinfo_hardware": "Apple A16 Bionic"
+  },
+  {
+    "id": "apple_a15",
+    "label": "Apple A15 Bionic",
+    "soc_family": "apple",
+    "gpu_family": "apple",
+    "soc_model": "Apple A15 Bionic",
+    "soc_manufacturer": "Apple",
+    "board_platform": "t8110",
+    "hardware": "apple",
+    "cpuinfo_hardware": "Apple A15 Bionic"
+  }
+]

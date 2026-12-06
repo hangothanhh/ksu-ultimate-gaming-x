@@ -1,0 +1,19 @@
+# id	label	soc_family	gpu_family	soc_model	soc_manufacturer	board_platform	hardware	cpuinfo_hardware
+sm8850	Snapdragon 8 Elite Gen 5	snapdragon	adreno	SM8850	QTI	canoe	qcom	Qualcomm Technologies, Inc SM8850
+sm8750	Snapdragon 8 Elite	snapdragon	adreno	SM8750	QTI	sun	qcom	Qualcomm Technologies, Inc SM8750
+sm8650	Snapdragon 8 Gen 3	snapdragon	adreno	SM8650	QTI	pineapple	qcom	Qualcomm Technologies, Inc SM8650
+sm8550	Snapdragon 8 Gen 2	snapdragon	adreno	SM8550	QTI	kalama	qcom	Qualcomm Technologies, Inc SM8550
+sm8475	Snapdragon 8+ Gen 1	snapdragon	adreno	SM8475	QTI	taro	qcom	Qualcomm Technologies, Inc SM8475
+sm8450	Snapdragon 8 Gen 1	snapdragon	adreno	SM8450	QTI	taro	qcom	Qualcomm Technologies, Inc SM8450
+sm6650	Snapdragon 6 Gen 4	snapdragon	adreno	SM6650	QTI	volcano	qcom	Qualcomm Technologies, Inc SM6650
+mt6991	Dimensity 9400 / 9400+	dimensity	mali	MT6991	Mediatek	mt6991	mt6991	MT6991
+mt6989	Dimensity 9300+	dimensity	mali	MT6989	Mediatek	mt6989	mt6989	MT6989
+mt6985	Dimensity 9200+	dimensity	mali	MT6985	Mediatek	mt6985	mt6985	MT6985
+mt6897	Dimensity 8300-Ultra	dimensity	mali	MT6897	Mediatek	mt6897	mt6897	MT6897
+s5e9945	Samsung Exynos 2400	exynos	xclipse	s5e9945	Samsung	s5e9945	s5e9945	Samsung Exynos 2400
+tensor_g3	Google Tensor G3	tensor	mali	Tensor G3	Google	zuma	husky	Google Tensor G3
+apple_a19_pro	Apple A19 Pro	apple	apple	Apple A19 Pro	Apple	t8150	apple	Apple A19 Pro
+apple_a18_pro	Apple A18 Pro	apple	apple	Apple A18 Pro	Apple	t8140	apple	Apple A18 Pro
+apple_a17_pro	Apple A17 Pro	apple	apple	Apple A17 Pro	Apple	t8130	apple	Apple A17 Pro
+apple_a16	Apple A16 Bionic	apple	apple	Apple A16 Bionic	Apple	t8120	apple	Apple A16 Bionic
+apple_a15	Apple A15 Bionic	apple	apple	Apple A15 Bionic	Apple	t8110	apple	Apple A15 Bionic

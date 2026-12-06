@@ -6,9 +6,17 @@ Mọi thay đổi đáng chú ý của dự án **KSU Ultimate Gaming X** đều
 
 ---
 
-## [Unreleased] (Post-v1.0.0 Governance & Reproducible Build Update)
+## [Unreleased] (Cập nhật Governance, Build & Spoof Chipset/RAM cho Game sau v1.0.0)
 
 ### Added
+- **Trình cập nhật File List dòng máy rời & hỗ trợ catalog 2017–2026 (Gitignored)**:
+  - Bổ sung lệnh `kgxctl profiles import <path> [merge|replace]`, `profiles catalog-status`, `profiles clear-catalog` viết bằng POSIX shell/awk thuần, hỗ trợ cả `.tsv` 15 cột và `.list` rút gọn (`|`), giới hạn thư mục đọc an toàn (`/sdcard/`, `/storage/emulated/0/`, `/data/local/tmp/`, `$KGX_DATA_DIR`), lưu bền vững tại `$KGX_DATA_DIR/profiles/device_catalog.tsv` qua các lần nâng cấp module.
+  - Bổ sung 5 preset SoC Apple (`apple_a15`, `apple_a16`, `apple_a17_pro`, `apple_a18_pro`, `apple_a19_pro` — tổng 18 preset SoC) trong `chipsets.tsv` / `chipsets.json` / `common.sh` / `spoof.sh`; nâng cấp `matcher.sh`, `kgxctl` và Rust `kgx-core` tra cứu 4 tầng ưu tiên (`custom_profiles.tsv` -> `device_catalog.tsv` -> `devices.tsv` -> `devices_extended.tsv` gitignored); thêm nút **"Nhập File List"**, chip lọc `iPhone / Apple` + `OnePlus / Pixel / Khác` và phân trang `+60` trong Companion APK.
+  - Thiết lập `.gitignore` và kiểm tra tự động trong CI + `verify_all.py` để tuyệt đối không push `local/` hoặc `module/data/devices_extended.*` lên Git. *(Đã xác minh quy trình import file list & Apple SoC trong Stage 3–5 mock/E2E.)*
+- **Spoof Chipset (SoC) & RAM riêng bên trong tiến trình game (`MODE_GAME_HW`)**:
+  - Bổ sung 18 preset SoC trong [module/data/chipsets.tsv](../../module/data/chipsets.tsv) và [module/data/chipsets.json](../../module/data/chipsets.json) (`sm8850`..`tensor_g3` và `apple_a15`..`apple_a19_pro`) trong khi giữ nguyên định dạng 15 cột tương thích ngược của `devices.tsv`.
+  - Thêm các khóa cấu hình `SPOOF_CHIPSET_ENABLED`, `SPOOF_CHIPSET_PRESET`, `SPOOF_RAM_ENABLED`, `SPOOF_RAM_GB` cùng kiểm tra hợp lệ trong `common.sh`, migrate cấu hình trong `customize.sh`, đồng bộ `state/game_hw_spoof.env`, đồng bộ schema JSON giữa `kgxctl` + Rust `kgx-core`, lệnh `kgxctl spoof chipsets` và thẻ điều khiển trên Companion APK Tab 2.
+  - Nâng cấp `companion/zygisk-spoof/src/main.cpp` để spoof Chipset (`Build.SOC_MODEL`/`SOC_MANUFACTURER`/`BOARD`/`HARDWARE`, prop nội bộ `ro.soc.*`/`ro.board.platform`/`ro.hardware*`, dòng `Hardware :` trong `/proc/cpuinfo`) và RAM (`Process.getTotalMemory`/`getFreeMemory`, `sysconf`, `sysinfo`, `/proc/meminfo` ảo qua `memfd_create`) **chỉ bên trong tiến trình game được bật** (`games.tsv`/`custom_games.tsv`, loại trừ system/Google/Cài đặt/denylist và `system_server`), kèm vá GOT/PLT AArch64 cho thư viện `/data/app/*.so` nạp muộn sau `postAppSpecialize`. *(Đã biên dịch ELF ARM64 & xác minh Stage 3–6 mock/ELF; chưa đo trực tiếp trên game thật.)*
 - Bổ sung `CODE_OF_CONDUCT.md` (+ `docs/vi/CODE_OF_CONDUCT.md`), `.gitattributes`, `update.json` (cho KernelSU Manager) và workflow tạo Draft Release `.github/workflows/release.yml`.
 - Gắn `SPDX-License-Identifier: GPL-3.0-or-later` vào toàn bộ 43 tệp mã nguồn tự viết (giữ nguyên vẹn `companion/zygisk-spoof/include/zygisk.hpp`).
 - Đóng gói kèm `LICENSE` và `NOTICE` trực tiếp vào trong Module ZIP và `assets/` của Companion APK (kiểm tra tự động ở Stage 6–7).

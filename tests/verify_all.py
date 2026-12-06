@@ -162,8 +162,10 @@ def stage_2_hygiene() -> None:
 def stage_3_databases() -> None:
     devs_json = json.loads((MOD_DIR / "data" / "devices.json").read_text(encoding="utf-8"))
     games_json = json.loads((MOD_DIR / "data" / "games.json").read_text(encoding="utf-8"))
+    chips_json = json.loads((MOD_DIR / "data" / "chipsets.json").read_text(encoding="utf-8"))
     assert_true(len(devs_json) >= 34, f"Expected >= 34 device profiles, got {len(devs_json)}")
     assert_true(len(games_json) >= 31, f"Expected >= 31 game profiles, got {len(games_json)}")
+    assert_true(len(chips_json) >= 13, f"Expected >= 13 chipset presets, got {len(chips_json)}")
 
     dev_tsv_rows = [
         ln.split("\t")
@@ -175,14 +177,59 @@ def stage_3_databases() -> None:
         for ln in (MOD_DIR / "data" / "games.tsv").read_text(encoding="utf-8").splitlines()
         if ln and not ln.startswith("#")
     ]
+    chip_tsv_rows = [
+        ln.split("\t")
+        for ln in (MOD_DIR / "data" / "chipsets.tsv").read_text(encoding="utf-8").splitlines()
+        if ln and not ln.startswith("#")
+    ]
     assert_true(len(dev_tsv_rows) == len(devs_json), "devices.tsv / devices.json row count mismatch")
     assert_true(len(game_tsv_rows) == len(games_json), "games.tsv / games.json row count mismatch")
+    assert_true(len(chip_tsv_rows) == len(chips_json), "chipsets.tsv / chipsets.json row count mismatch")
 
     for r in dev_tsv_rows:
         assert_true(len(r) == 15, f"Expected 15 columns in devices.tsv, got {len(r)}: {r}")
     for r in game_tsv_rows:
         assert_true(len(r) == 12, f"Expected 12 columns in games.tsv, got {len(r)}: {r}")
         assert_true(r[3] in {"WHITELIST", "GAME_CAP", "OPEN"}, f"Invalid limit_type: {r[3]}")
+    for idx, r in enumerate(chip_tsv_rows):
+        assert_true(len(r) == 9, f"Expected 9 columns in chipsets.tsv, got {len(r)}: {r}")
+        c = chips_json[idx]
+        assert_true(
+            r[0] == c["id"] and r[4] == c["soc_model"] and r[6] == c["board_platform"]
+            and r[7] == c["hardware"] and r[8] == c["cpuinfo_hardware"],
+            f"chipsets.tsv / chipsets.json mismatch at row {idx}: {r} vs {c}",
+        )
+    chip_ids = {c["id"] for c in chips_json}
+    assert_true(len(chips_json) >= 18, f"Expected >= 18 chipsets in chipsets.json, got {len(chips_json)}")
+    for req_chip in (
+        "sm8850", "sm8750", "sm8650", "sm8550", "sm6650",
+        "mt6991", "mt6989", "s5e9945", "tensor_g3",
+        "apple_a19_pro", "apple_a18_pro", "apple_a17_pro", "apple_a16", "apple_a15",
+    ):
+        assert_true(req_chip in chip_ids, f"Missing chipset preset: {req_chip}")
+
+    builtin_ids = {d["id"] for d in devs_json}
+    ext_tsv = MOD_DIR / "data" / "devices_extended.tsv"
+    if ext_tsv.is_file():
+        ext_seen = set()
+        for ln in ext_tsv.read_text(encoding="utf-8").splitlines():
+            if not ln.strip() or ln.lstrip().startswith("#"):
+                continue
+            cols = ln.split("\t")
+            assert_true(len(cols) == 15, f"Expected 15 cols in devices_extended.tsv: {cols[:2]}")
+            pid = cols[0]
+            assert_true(pid not in builtin_ids, f"devices_extended.tsv collides with builtin id: {pid}")
+            assert_true(pid not in ext_seen, f"Duplicate id in devices_extended.tsv: {pid}")
+            ext_seen.add(pid)
+        assert_true(len(ext_seen) >= 200, f"Expected >= 200 extended profiles, got {len(ext_seen)}")
+
+    if (ROOT / ".git").exists():
+        tracked = subprocess.run(
+            ["git", "ls-files"], cwd=str(ROOT), capture_output=True, text=True, check=False
+        ).stdout.splitlines()
+        for bad_pfx in ("local/", "module/data/devices_extended."):
+            leaked = [p for p in tracked if p.startswith(bad_pfx)]
+            assert_true(not leaked, f"Git must NEVER track extended catalog/local files: {leaked}")
 
     dev_by_id = {d["id"]: d for d in devs_json}
     for req_id in [
@@ -695,6 +742,37 @@ def stage_4_functional_e2e() -> None:
         assert_true("ro.product.model=SM-S948B" in sys_prop_txt, "system.prop missing SM-S948B")
         assert_true("ro.build.fingerprint=" not in sys_prop_txt and "ro.product.vendor." not in sys_prop_txt and "ro.product.odm." not in sys_prop_txt,
                     f"Play Integrity risk: vendor/odm/fp found in system.prop: {sys_prop_txt}")
+        for forbidden_global in ("ro.hardware=", "ro.board.platform=", "ro.product.board=", "ro.soc.model="):
+            assert_true(forbidden_global not in sys_prop_txt, f"HAL/bootloop risk: '{forbidden_global}' must NEVER be written globally to system.prop!")
+
+        gw_env_path = base / "data" / "state" / "game_hw_spoof.env"
+        assert_true(gw_env_path.is_file(), "game_hw_spoof.env not generated after apply-global")
+        gw_txt = gw_env_path.read_text(encoding="utf-8")
+        for req_gw in ("SOC_MODEL='SM8850'", "BOARD_PLATFORM='canoe'", "HARDWARE='qcom'", "RAM_GB=16"):
+            assert_true(req_gw in gw_txt, f"Missing '{req_gw}' in game_hw_spoof.env: {gw_txt}")
+
+        ch_list = json.loads(run_sh(f'sh "{kgxctl}" spoof chipsets', env).stdout)
+        assert_true(ch_list.get("ok") is True and len(ch_list.get("chipsets", [])) >= 13, f"spoof chipsets failed: {ch_list}")
+        eng_init = json.loads(run_sh(f'sh "{kgxctl}" engine get', env).stdout)
+        assert_true(
+            eng_init.get("SPOOF_CHIPSET_ENABLED") == 1 and eng_init.get("SPOOF_CHIPSET_PRESET") == "auto"
+            and eng_init.get("SPOOF_RAM_ENABLED") == 1 and eng_init.get("SPOOF_RAM_GB") == "auto",
+            f"Unexpected chipset/RAM defaults in engine get: {eng_init}",
+        )
+        assert_true(json.loads(run_sh(f'sh "{kgxctl}" engine set SPOOF_CHIPSET_PRESET mt6991', env).stdout)["ok"] is True, "Set SPOOF_CHIPSET_PRESET mt6991 failed")
+        assert_true(json.loads(run_sh(f'sh "{kgxctl}" engine set SPOOF_RAM_GB 24', env).stdout)["ok"] is True, "Set SPOOF_RAM_GB 24 failed")
+        st_gw = json.loads(run_sh(f'sh "{kgxctl}" status', env).stdout)
+        assert_true(
+            st_gw["spoof"]["resolved_soc_model"] == "MT6991" and st_gw["spoof"]["resolved_ram_gb"] == 24
+            and st_gw["spoof"]["chipset_preset"] == "mt6991" and st_gw["spoof"]["ram_spoof_gb"] == "24",
+            f"status spoof resolved chipset/RAM mismatch: {st_gw['spoof']}",
+        )
+        bad_soc = run_sh(f'sh "{kgxctl}" engine set SPOOF_CHIPSET_PRESET bad_soc', env)
+        bad_ram = run_sh(f'sh "{kgxctl}" engine set SPOOF_RAM_GB 999', env)
+        assert_true(bad_soc.returncode != 0 and json.loads(bad_soc.stdout)["ok"] is False, f"Invalid chipset preset accepted: {bad_soc.stdout}")
+        assert_true(bad_ram.returncode != 0 and json.loads(bad_ram.stdout)["ok"] is False, f"Invalid RAM GB accepted: {bad_ram.stdout}")
+        run_sh(f'sh "{kgxctl}" engine set SPOOF_CHIPSET_PRESET auto', env)
+        run_sh(f'sh "{kgxctl}" engine set SPOOF_RAM_GB auto', env)
 
         # Apply game & check RAM/touch/cmd.log (NO cmd netpolicy and NO blunt am kill-all!)
         assert_true(json.loads(run_sh(f'sh "{kgxctl}" games apply com.tencent.ig', env).stdout)["ok"] is True, "games apply failed")
@@ -709,6 +787,73 @@ def stage_4_functional_e2e() -> None:
         assert_true(json.loads(run_sh(f'sh "{kgxctl}" spoof restore', env).stdout)["ok"] is True, "spoof restore failed")
         assert_true("ro.product.model=23127PN0CG" in (base / "props.db").read_text(encoding="utf-8"), "spoof restore failed to revert model")
         assert_true(not (base / "module" / "system.prop").exists(), "spoof restore did not delete system.prop")
+        assert_true(not gw_env_path.exists(), "spoof restore did not delete game_hw_spoof.env")
+
+        # External file-list catalog importer (.tsv replace + compact | .list merge + Apple SoC + security)
+        imp_tsv = base / "data" / "import_devices.tsv"
+        imp_tsv.write_text(
+            "# id\tlabel\tcategory\tsoc_family\tgpu_family\ttier\tmax_hz\tram_gb\tbrand\tmanufacturer\tmodel\tdevice\tproduct\tfingerprint\tnotes\n"
+            "iphone_16_pro_max\tApple iPhone 16 Pro Max\tiphone\tapple\tapple\t3\t120\t8\tApple\tApple\tiPhone17,2\tiPhone17,2\tiPhone17,2\t-\tImported iPhone test\n"
+            "galaxy_s8\tSamsung Galaxy S8\tsamsung_ultra\tsnapdragon\tadreno\t1\t60\t4\tsamsung\tsamsung\tSM-G950U\tdreamqltesq\tdreamqltesq\t-\tImported legacy test\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        res_rep = json.loads(run_sh(f'sh "{kgxctl}" profiles import "{to_msys(imp_tsv)}" replace', env).stdout)
+        assert_true(
+            res_rep.get("ok") is True and res_rep.get("mode") == "replace"
+            and res_rep.get("imported") == 2 and res_rep.get("total_catalog") == 2,
+            f"profiles import replace failed: {res_rep}",
+        )
+
+        imp_list = base / "data" / "import_extra.list"
+        imp_list.write_text(
+            "# id|label|brand|model|device|product|soc|gpu|hz|ram|cat\n"
+            "iphone_17_pro_max|Apple iPhone 17 Pro Max|Apple|iPhone18,2|iPhone18,2|iPhone18,2|apple|apple|120|12|iphone\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        res_mrg = json.loads(run_sh(f'sh "{kgxctl}" profiles import "{to_msys(imp_list)}" merge', env).stdout)
+        assert_true(
+            res_mrg.get("ok") is True and res_mrg.get("mode") == "merge"
+            and res_mrg.get("imported") == 1 and res_mrg.get("total_catalog") == 3,
+            f"profiles import merge failed: {res_mrg}",
+        )
+
+        cat_st = json.loads(run_sh(f'sh "{kgxctl}" profiles catalog-status', env).stdout)
+        assert_true(
+            cat_st.get("ok") is True and cat_st.get("catalog_exists") is True
+            and cat_st.get("catalog_count") == 3 and cat_st.get("builtin_count", 0) >= 34,
+            f"profiles catalog-status wrong: {cat_st}",
+        )
+
+        plist_j = json.loads(run_sh(f'sh "{kgxctl}" profiles list com.tencent.ig', env).stdout)
+        assert_true(
+            plist_j.get("catalog_count") == 3 and plist_j.get("total_count", 0) >= 37,
+            f"profiles list catalog counts wrong: {plist_j.get('total_count')}/{plist_j.get('catalog_count')}",
+        )
+        ip_rows = [p for p in plist_j.get("profiles", []) if p.get("id") == "iphone_16_pro_max"]
+        assert_true(
+            len(ip_rows) == 1 and ip_rows[0].get("source") == "catalog"
+            and ip_rows[0].get("compat_level") == "GPU_MISMATCH",
+            f"Unexpected imported iPhone row in profiles list: {ip_rows}",
+        )
+
+        ap_ip = json.loads(run_sh(f'sh "{kgxctl}" spoof apply-global iphone_16_pro_max', env).stdout)
+        assert_true(ap_ip.get("ok") is True and ap_ip.get("model") == "iPhone17,2", f"apply-global iPhone failed: {ap_ip}")
+        assert_true(not gw_env_path.exists(), "apply-global must respect prior SPOOF_CHIPSET_ENABLED=0/SPOOF_RAM_ENABLED=0")
+        assert_true(json.loads(run_sh(f'sh "{kgxctl}" engine set SPOOF_CHIPSET_ENABLED 1', env).stdout)["ok"] is True, "Re-enable chipset spoof failed")
+        assert_true(json.loads(run_sh(f'sh "{kgxctl}" engine set SPOOF_RAM_ENABLED 1', env).stdout)["ok"] is True, "Re-enable RAM spoof failed")
+        gw_ip_txt = gw_env_path.read_text(encoding="utf-8")
+        assert_true("SOC_MODEL='Apple A18 Pro'" in gw_ip_txt and "RAM_GB=8" in gw_ip_txt, f"iPhone SoC/RAM wrong in game_hw_spoof.env: {gw_ip_txt}")
+        assert_true(json.loads(run_sh(f'sh "{kgxctl}" spoof restore', env).stdout)["ok"] is True, "spoof restore after iPhone failed")
+
+        bad_imp = run_sh(f'sh "{kgxctl}" profiles import /etc/passwd merge', env)
+        assert_true(bad_imp.returncode != 0 and json.loads(bad_imp.stdout).get("ok") is False, f"Forbidden import path accepted: {bad_imp.stdout}")
+
+        clr_cat = json.loads(run_sh(f'sh "{kgxctl}" profiles clear-catalog', env).stdout)
+        assert_true(clr_cat.get("ok") is True, f"profiles clear-catalog failed: {clr_cat}")
+        cat_st2 = json.loads(run_sh(f'sh "{kgxctl}" profiles catalog-status', env).stdout)
+        assert_true(cat_st2.get("catalog_exists") is False and cat_st2.get("catalog_count") == 0, f"Catalog not cleared: {cat_st2}")
 
         # PLAY_INTEGRITY_SHIELD + SPOOF_EXCLUDE_SETTINGS + Spoof Denylist
         assert_true(json.loads(run_sh(f'sh "{kgxctl}" engine set PLAY_INTEGRITY_SHIELD 0', env).stdout)["ok"] is True, "Set PI Shield 0 failed")
@@ -786,6 +931,11 @@ def stage_4_functional_e2e() -> None:
         mig_conf = (base / "data" / "config" / "global.conf").read_text(encoding="utf-8")
         assert_true("SPOOF_MODE=" not in mig_conf and "SPOOF_MINIMAL_MODE=" not in mig_conf and "NET_RESTRICT_BG=" not in mig_conf, f"Migration failed: {mig_conf}")
         assert_true("PLAY_INTEGRITY_SHIELD=1" in mig_conf and "SPOOF_EXCLUDE_SETTINGS=1" in mig_conf and "GLOBAL_SPOOF_PROFILE=rog_phone_9_pro" in mig_conf, f"Migration missing keys: {mig_conf}")
+        assert_true(
+            "SPOOF_CHIPSET_ENABLED=1" in mig_conf and "SPOOF_CHIPSET_PRESET=auto" in mig_conf
+            and "SPOOF_RAM_ENABLED=1" in mig_conf and "SPOOF_RAM_GB=auto" in mig_conf,
+            f"Migration missing chipset/RAM keys: {mig_conf}",
+        )
 
         # Bootloop guard
         pfs = to_msys(base / "module" / "post-fs-data.sh")
@@ -1145,6 +1295,7 @@ def stage_4_functional_e2e() -> None:
         assert_true(not ext_state.exists(), "safemode on did not restore internal display power")
         assert_true((base / "pm_disabled.txt").read_text(encoding="utf-8").strip() == "", "safemode on did not re-enable GOS")
         assert_true(not (base / "data" / "state" / "active_res.env").exists(), "safemode on did not reset wm resolution override")
+        assert_true(not (base / "data" / "state" / "game_hw_spoof.env").exists(), "safemode on did not clear game_hw_spoof.env")
         assert_true(fnode_bloat.read_text().strip() == "0", "safemode on did not unfreeze all apps")
         cmd_post = (base / "cmd.log").read_text(encoding="utf-8")[cmd_pre_len:]
         assert_true("downscale disable com.dts.freefireth" in cmd_post, f"safemode on did not disable Android 12 downscale: {cmd_post}")
@@ -1204,7 +1355,10 @@ def stage_5_no_webui_and_companion_audit() -> None:
     assert_true("display)" in kgxctl_txt and '"display"' in main_java, "display command not wired")
     for req in [
         "DashboardHolder", "updateDashboardInPlace", "showAddAppDialog", "showSpoofDenylistPickerDialog",
-        "SPOOF_EXCLUDE_SETTINGS", "SUSTAINED_SWEET_SPOT", "BYPASS_CHARGING", "downscale",
+        "showImportCatalogDialog", "clear-catalog",
+        "SPOOF_EXCLUDE_SETTINGS", "SPOOF_CHIPSET_ENABLED", "SPOOF_CHIPSET_PRESET",
+        "SPOOF_RAM_ENABLED", "SPOOF_RAM_GB",
+        "SUSTAINED_SWEET_SPOT", "BYPASS_CHARGING", "downscale",
         "GOS_NEUTRALIZE", "EXT_DISPLAY_SCREEN_OFF", "SessionRecorder", "TelemetryChartView",
         "SOFT_THERMAL_STEP", "RES_OVERRIDE_ENABLED", "FREEZER_ENABLED", "THERMAL_ALERT_ENABLED",
         "METRIC_POWER",
@@ -1238,7 +1392,7 @@ def stage_6_zip_audit() -> None:
             "uninstall.sh", "action.sh", "bin/kgxctl", "bin/kgx-core", "bin/gaming_daemon.sh",
             "lib/power.sh", "lib/gos.sh", "lib/freezer.sh", "data/kgx-display.dex",
             "META-INF/com/google/android/update-binary",
-            "data/devices.tsv", "data/games.tsv", "zygisk/arm64-v8a.so",
+            "data/devices.tsv", "data/chipsets.tsv", "data/chipsets.json", "data/games.tsv", "zygisk/arm64-v8a.so",
             "LICENSE", "NOTICE",
         ]:
             assert_true(req in names, f"Missing required ZIP root entry: {req}")
@@ -1258,8 +1412,16 @@ def stage_6_zip_audit() -> None:
             and b"com.android.settings" in elf_z
             and b"spoof_denylist.list" in elf_z
             and b"android/os/SystemProperties" in elf_z
-            and b"__system_property_read_callback" in elf_z,
-            "Missing Zygisk/PI-Shield symbols in zygisk/arm64-v8a.so",
+            and b"__system_property_read_callback" in elf_z
+            and b"SOC_MODEL" in elf_z
+            and b"SOC_MANUFACTURER" in elf_z
+            and b"android/os/Process" in elf_z
+            and b"/proc/meminfo" in elf_z
+            and b"/proc/cpuinfo" in elf_z
+            and b"sysconf" in elf_z
+            and b"sysinfo" in elf_z
+            and b"game_hw_spoof.env" in elf_z,
+            "Missing Zygisk PI-Shield / GameHW symbols in zygisk/arm64-v8a.so",
         )
 
         # Verify Rust ARM64 kgx-core binary

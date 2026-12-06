@@ -89,6 +89,10 @@ jobs:
               re.compile(r"(ghp|gho|ghu|ghs|github_pat)_[A-Za-z0-9_]{10,}"),
           ]
           for rel in tracked:
+              assert not rel.startswith("local/") and rel not in {
+                  "module/data/devices_extended.tsv",
+                  "module/data/devices_extended.list",
+              }, f"Extended device catalog must not be tracked in Git: {rel}"
               assert not rel.lower().endswith((".keystore", ".jks", ".pem", ".key", ".so", ".dex", ".apk", ".zip")), f"Forbidden key or prebuilt binary tracked in Git: {rel}"
               assert rel != "module/bin/kgx-core", f"Prebuilt ELF must not be tracked in Git: {rel}"
               p = Path(rel)

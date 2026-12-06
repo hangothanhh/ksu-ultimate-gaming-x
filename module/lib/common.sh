@@ -131,7 +131,8 @@ kgx_is_valid_mode() {
 
 kgx_is_valid_config_key() {
     case "$1" in
-        AUTO_OPTIMIZE|SAFE_MODE|SPOOF_ENABLED|PLAY_INTEGRITY_SHIELD|SPOOF_EXCLUDE_SETTINGS|GLOBAL_SPOOF_PROFILE|DEFAULT_MODE|\
+        AUTO_OPTIMIZE|SAFE_MODE|SPOOF_ENABLED|PLAY_INTEGRITY_SHIELD|SPOOF_EXCLUDE_SETTINGS|GLOBAL_SPOOF_PROFILE|\
+        SPOOF_CHIPSET_ENABLED|SPOOF_CHIPSET_PRESET|SPOOF_RAM_ENABLED|SPOOF_RAM_GB|DEFAULT_MODE|\
         FPS_ENGINE_ENABLED|DISPLAY_AUTO_HZ|TOUCH_OPT_ENABLED|RAM_OPT_ENABLED|\
         THERMAL_GUARD_ENABLED|THERMAL_UNLOCK|SUSTAINED_SWEET_SPOT|MAX_CLOCK_LOCK|\
         SOFT_THERMAL_STEP|GOS_NEUTRALIZE|EXT_DISPLAY_SCREEN_OFF|\
@@ -157,6 +158,10 @@ kgx_apply_kv() {
         PLAY_INTEGRITY_SHIELD) PLAY_INTEGRITY_SHIELD="$v" ;;
         SPOOF_EXCLUDE_SETTINGS) SPOOF_EXCLUDE_SETTINGS="$v" ;;
         GLOBAL_SPOOF_PROFILE) GLOBAL_SPOOF_PROFILE="$v" ;;
+        SPOOF_CHIPSET_ENABLED) SPOOF_CHIPSET_ENABLED="$v" ;;
+        SPOOF_CHIPSET_PRESET) SPOOF_CHIPSET_PRESET="$v" ;;
+        SPOOF_RAM_ENABLED) SPOOF_RAM_ENABLED="$v" ;;
+        SPOOF_RAM_GB) SPOOF_RAM_GB="$v" ;;
         DEFAULT_MODE) DEFAULT_MODE="$v" ;;
         FPS_ENGINE_ENABLED) FPS_ENGINE_ENABLED="$v" ;;
         DISPLAY_AUTO_HZ) DISPLAY_AUTO_HZ="$v" ;;
@@ -228,6 +233,10 @@ kgx_load_config() {
     PLAY_INTEGRITY_SHIELD=1
     SPOOF_EXCLUDE_SETTINGS=1
     GLOBAL_SPOOF_PROFILE=realme_14_5g
+    SPOOF_CHIPSET_ENABLED=1
+    SPOOF_CHIPSET_PRESET=auto
+    SPOOF_RAM_ENABLED=1
+    SPOOF_RAM_GB=auto
     DEFAULT_MODE=high_performance
     FPS_ENGINE_ENABLED=1
     DISPLAY_AUTO_HZ=1
@@ -268,6 +277,9 @@ kgx_load_config() {
 
     kgx_load_config_file "$KGX_MODDIR/data/default_global.conf"
     kgx_load_config_file "$KGX_DATA_DIR/config/global.conf"
+    if [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
+        SPOOF_ENABLED=0
+    fi
 }
 
 kgx_set_config() {
@@ -277,10 +289,13 @@ kgx_set_config() {
     local tmp="$cfg.tmp.$$"
 
     kgx_is_valid_config_key "$key" || return 1
+    if [ "$key" = SPOOF_ENABLED ] && [ "$val" = 1 ] && [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
+        return 1
+    fi
 
     # Value validation by key type
     case "$key" in
-        AUTO_OPTIMIZE|SAFE_MODE|SPOOF_ENABLED|PLAY_INTEGRITY_SHIELD|SPOOF_EXCLUDE_SETTINGS|FPS_ENGINE_ENABLED|\
+        AUTO_OPTIMIZE|SAFE_MODE|SPOOF_ENABLED|PLAY_INTEGRITY_SHIELD|SPOOF_EXCLUDE_SETTINGS|SPOOF_CHIPSET_ENABLED|SPOOF_RAM_ENABLED|FPS_ENGINE_ENABLED|\
         DISPLAY_AUTO_HZ|TOUCH_OPT_ENABLED|RAM_OPT_ENABLED|THERMAL_GUARD_ENABLED|\
         THERMAL_UNLOCK|SUSTAINED_SWEET_SPOT|MAX_CLOCK_LOCK|SOFT_THERMAL_STEP|\
         GOS_NEUTRALIZE|EXT_DISPLAY_SCREEN_OFF|RES_OVERRIDE_ENABLED|FREEZER_ENABLED|\
@@ -327,6 +342,25 @@ kgx_set_config() {
         GLOBAL_SPOOF_PROFILE)
             kgx_sanitize_id "$val" || return 1
             ;;
+        SPOOF_CHIPSET_PRESET)
+            kgx_sanitize_id "$val" || return 1
+            if [ "$val" != "auto" ]; then
+                if [ -f "$KGX_MODDIR/data/chipsets.tsv" ]; then
+                    awk -F '\t' -v cid="$val" '!/^#/ && NF>=9 && $1==cid{f=1;exit} END{exit !f}' "$KGX_MODDIR/data/chipsets.tsv" || return 1
+                else
+                    case "$val" in
+                        sm8850|sm8750|sm8650|sm8550|sm8475|sm8450|sm6650|mt6991|mt6989|mt6985|mt6897|s5e9945|tensor_g3|apple_a19_pro|apple_a18_pro|apple_a17_pro|apple_a16|apple_a15) ;;
+                        *) return 1 ;;
+                    esac
+                fi
+            fi
+            ;;
+        SPOOF_RAM_GB)
+            case "$val" in
+                auto|8|12|16|24) ;;
+                *) return 1 ;;
+            esac
+            ;;
         DEFAULT_MODE)
             kgx_is_valid_mode "$val" || return 1
             ;;
@@ -356,7 +390,7 @@ kgx_set_config() {
     $0 ~ ("^" k "=") { print k "=" v; found = 1; next }
     { print }
     END { if (!found) print k "=" v }
-    ' "$cfg" > "$tmp" && mv "$tmp" "$cfg"
+    ' "$cfg" > "$tmp" && mv "$tmp" "$cfg" || return 1
 
     kgx_apply_kv "$key" "$val"
     return 0

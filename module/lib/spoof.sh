@@ -63,7 +63,39 @@ spoof_resolve_prop_value() {
     esac
 }
 
+# Run before installation stages system.prop and before post-fs-data applies it.
+# Look at vendor and ODM even if an older release replaced ro.product.device.
+spoof_prepare_device_guard() {
+    local prop device identified=0 reason=""
+    for prop in ro.product.vendor.device ro.product.odm.device ro.product.device; do
+        device="$(getprop "$prop" 2>/dev/null)"
+        case "$device" in
+            raphael|raphaelin) reason="Redmi K20 Pro / Mi 9T Pro"; break ;;
+            ''|unknown) ;;
+            *) identified=1 ;;
+        esac
+    done
+    if [ -z "$reason" ] && [ "$identified" = 0 ]; then
+        reason="device identity unavailable"
+    fi
+    if [ -z "$reason" ] && [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
+        # Preserve a hardware match across soft reboots. Retry an unavailable ID.
+        case "$(cat "$KGX_MODDIR/.stock_identity_only")" in
+            "device identity unavailable") rm -f "$KGX_MODDIR/.stock_identity_only" || return 1 ;;
+            *) reason="Redmi K20 Pro / Mi 9T Pro" ;;
+        esac
+    fi
+    [ -n "$reason" ] || return 0
+
+    printf '%s\n' "$reason" > "$KGX_MODDIR/.stock_identity_only" || return 1
+    rm -f "$KGX_MODDIR/system.prop" "$KGX_DATA_DIR/state/active_spoof.env" \
+        "$KGX_DATA_DIR/state/zygisk_rules.conf" || return 1
+    kgx_set_config SPOOF_ENABLED 0 || return 1
+    kgx_log "WARN" "compat" "Keeping stock Android device identity: $reason."
+}
+
 spoof_capture_original() {
+    [ ! -f "$KGX_MODDIR/.stock_identity_only" ] || return 0
     local orig_file="$KGX_DATA_DIR/state/orig_props.tsv"
     local tmp="$orig_file.tmp.$$"
     local prop val cur_model orig_model
@@ -137,6 +169,7 @@ spoof_cleanup_legacy_integrity_props() {
 }
 
 spoof_write_system_prop() {
+    [ ! -f "$KGX_MODDIR/.stock_identity_only" ] || return 1
     local profile_id="$1"
     local drow _s p_label p_brand p_mfg p_model p_device p_product
     local sp_file="$KGX_MODDIR/system.prop"
@@ -245,7 +278,381 @@ EOF
 
     spoof_write_system_prop "$profile_id"
     spoof_write_active_state "$profile_id" "$p_label" "$p_brand" "$p_mfg" "$p_model" "$p_device" "$p_product"
+    spoof_sync_game_hw_state
     kgx_log "INFO" "spoof" "Applied whole-system persistent spoof '$p_label' ($p_model) with Play Integrity Shield=${PLAY_INTEGRITY_SHIELD:-1}"
+    return 0
+}
+
+spoof_profile_default_chipset() {
+    local pid="${1:-}" soc="${2:-}"
+    case "$pid" in
+        galaxy_s26_ultra|redmagic_11_pro|xiaomi_17_ultra|oneplus_15|iqoo_15)
+            printf 'sm8850\n' ;;
+        rog_phone_9_pro|redmagic_10_pro|galaxy_s25_ultra|xiaomi_15_ultra|oneplus_13|iqoo_13|realme_gt7_pro|redmi_k80_pro)
+            printf 'sm8750\n' ;;
+        rog_phone_8_pro|redmagic_9_pro|xiaomi_14_pro|galaxy_s24_ultra|oneplus_12|iqoo_12)
+            printf 'sm8650\n' ;;
+        rog_phone_7_ult|redmagic_8s_pro|poco_f6_pro|galaxy_s23_ultra|xperia_1_v)
+            printf 'sm8550\n' ;;
+        rog_phone_6)
+            printf 'sm8475\n' ;;
+        blackshark_5_pro)
+            printf 'sm8450\n' ;;
+        realme_14_5g)
+            printf 'sm6650\n' ;;
+        redmi_k80_ultra|vivo_x200_pro)
+            printf 'mt6991\n' ;;
+        redmi_k70_ultra)
+            printf 'mt6989\n' ;;
+        xiaomi_13t_pro)
+            printf 'mt6985\n' ;;
+        poco_x6_pro)
+            printf 'mt6897\n' ;;
+        galaxy_s24_exynos)
+            printf 's5e9945\n' ;;
+        pixel_8_pro)
+            printf 'tensor_g3\n' ;;
+        iphone_17*)
+            printf 'apple_a19_pro\n' ;;
+        iphone_16*|ipad_pro_m4*)
+            printf 'apple_a18_pro\n' ;;
+        iphone_15_pro*|ipad_pro_m2*)
+            printf 'apple_a17_pro\n' ;;
+        iphone_15*|iphone_14_pro*)
+            printf 'apple_a16\n' ;;
+        iphone_*|ipad_*)
+            printf 'apple_a15\n' ;;
+        *)
+            case "$soc" in
+                dimensity) printf 'mt6991\n' ;;
+                exynos) printf 's5e9945\n' ;;
+                tensor) printf 'tensor_g3\n' ;;
+                apple) printf 'apple_a15\n' ;;
+                *) printf 'sm8750\n' ;;
+            esac
+            ;;
+    esac
+}
+
+spoof_get_chipset_row() {
+    local cid="$1" row=""
+    [ -f "$KGX_MODDIR/data/chipsets.tsv" ] || return 1
+    row="$(awk -F '\t' -v id="$cid" '!/^#/ && NF>=9 && $1==id {print; exit}' "$KGX_MODDIR/data/chipsets.tsv")"
+    [ -n "$row" ] || return 1
+    printf '%s\n' "$row"
+    return 0
+}
+
+spoof_sync_game_hw_state() {
+    local state_file="$KGX_DATA_DIR/state/game_hw_spoof.env"
+    local tmp="$state_file.tmp.$$"
+    local cid="" crow="" pid drow _s p_soc="" p_ram="16"
+    local ch_en ram_en c_id c_lbl c_fam c_soc_m c_soc_mfg c_board c_hw c_cpu_hw target_ram
+
+    kgx_load_config
+    ch_en="${SPOOF_CHIPSET_ENABLED:-1}"
+    ram_en="${SPOOF_RAM_ENABLED:-1}"
+
+    if [ "${SAFE_MODE:-0}" = "1" ] || { [ "$ch_en" != "1" ] && [ "$ram_en" != "1" ]; }; then
+        rm -f "$state_file" 2>/dev/null || true
+        return 0
+    fi
+
+    pid="${GLOBAL_SPOOF_PROFILE:-realme_14_5g}"
+    drow="$(matcher_get_device_row "$pid" 2>/dev/null || true)"
+    if [ -n "$drow" ]; then
+        IFS='	' read -r _s _s _s p_soc _s _s _s p_ram _s <<EOF
+$drow
+EOF
+    fi
+
+    cid="${SPOOF_CHIPSET_PRESET:-auto}"
+    if [ -z "$cid" ] || [ "$cid" = "auto" ]; then
+        cid="$(spoof_profile_default_chipset "$pid" "$p_soc")"
+    fi
+    crow="$(spoof_get_chipset_row "$cid" 2>/dev/null || true)"
+    if [ -z "$crow" ]; then
+        cid="sm8750"
+        crow="$(spoof_get_chipset_row "$cid" 2>/dev/null || true)"
+    fi
+    if [ -n "$crow" ]; then
+        IFS='	' read -r c_id c_lbl c_fam _s c_soc_m c_soc_mfg c_board c_hw c_cpu_hw <<EOF
+$crow
+EOF
+    else
+        c_id="sm8750"
+        c_lbl="Snapdragon 8 Elite"
+        c_fam="snapdragon"
+        c_soc_m="SM8750"
+        c_soc_mfg="QTI"
+        c_board="sun"
+        c_hw="qcom"
+        c_cpu_hw="Qualcomm Technologies, Inc SM8750"
+    fi
+
+    target_ram="${SPOOF_RAM_GB:-auto}"
+    if [ -z "$target_ram" ] || [ "$target_ram" = "auto" ]; then
+        target_ram="${p_ram:-16}"
+    fi
+    kgx_sanitize_int "$target_ram" || target_ram=16
+    [ "$target_ram" -ge 2 ] && [ "$target_ram" -le 64 ] || target_ram=16
+
+    mkdir -p "$KGX_DATA_DIR/state" 2>/dev/null || true
+    cat > "$tmp" <<EOF
+GAME_HW_ACTIVE=1
+CHIPSET_ENABLED=$ch_en
+CHIPSET_PRESET='$c_id'
+CHIPSET_LABEL='$c_lbl'
+CHIPSET_FAMILY='$c_fam'
+SOC_MODEL='$c_soc_m'
+SOC_MANUFACTURER='$c_soc_mfg'
+BOARD_PLATFORM='$c_board'
+HARDWARE='$c_hw'
+CPUINFO_HARDWARE='$c_cpu_hw'
+RAM_ENABLED=$ram_en
+RAM_GB=$target_ram
+EOF
+    mv "$tmp" "$state_file" && chmod 0644 "$state_file" 2>/dev/null || true
+    return 0
+}
+
+spoof_list_chipsets_json() {
+    local src="$KGX_MODDIR/data/chipsets.tsv"
+    local first=1 c_id c_lbl c_fam c_gpu c_soc_m c_soc_mfg c_board c_hw c_cpu_hw
+    printf '{"ok":true,"chipsets":['
+    if [ -f "$src" ]; then
+        while IFS='	' read -r c_id c_lbl c_fam c_gpu c_soc_m c_soc_mfg c_board c_hw c_cpu_hw || [ -n "$c_id" ]; do
+            case "$c_id" in ''|\#*) continue ;; esac
+            [ "$first" -eq 0 ] && printf ','
+            first=0
+            printf '{"id":"%s","label":"%s","soc_family":"%s","gpu_family":"%s","soc_model":"%s","soc_manufacturer":"%s","board_platform":"%s","hardware":"%s","cpuinfo_hardware":"%s"}' \
+                "$(json_escape "$c_id")" "$(json_escape "$c_lbl")" "$(json_escape "$c_fam")" "$(json_escape "$c_gpu")" \
+                "$(json_escape "$c_soc_m")" "$(json_escape "$c_soc_mfg")" "$(json_escape "$c_board")" \
+                "$(json_escape "$c_hw")" "$(json_escape "$c_cpu_hw")"
+        done < "$src"
+    fi
+    printf ']}\n'
+}
+
+spoof_import_device_list() {
+    local src_path="${1:-}"
+    local mode="${2:-merge}"
+    local dst="$KGX_DATA_DIR/profiles/device_catalog.tsv"
+    local tmp="$dst.tmp.$$"
+    local stats imp=0 skp=0 tot=0
+
+    case "$mode" in
+        merge|replace) ;;
+        *)
+            printf '{"ok":false,"error":"Usage: import <path> [merge|replace]"}\n'
+            return 1
+            ;;
+    esac
+
+    case "$src_path" in
+        ''|*..*|*';'*|*'`'*|*'$'*|*'<'*|*'>'*|*'|'*|*'&'*|*'\'*|*"$KGX_CR"*|*"$KGX_NL"*)
+            printf '{"ok":false,"error":"Invalid import file path"}\n'
+            return 1
+            ;;
+    esac
+
+    case "$src_path" in
+        /sdcard/*|/storage/emulated/0/*|/data/adb/ksu_gaming_x/*|/data/local/tmp/*|"$KGX_DATA_DIR"/*) ;;
+        *)
+            printf '{"ok":false,"error":"Import path must be under /sdcard/, /storage/emulated/0/, /data/local/tmp/, or module data dir"}\n'
+            return 1
+            ;;
+    esac
+
+    if [ ! -f "$src_path" ] || [ ! -r "$src_path" ]; then
+        printf '{"ok":false,"error":"Import file not found or unreadable"}\n'
+        return 1
+    fi
+
+    mkdir -p "$KGX_DATA_DIR/profiles" 2>/dev/null || true
+
+    stats="$({
+        if [ "$mode" = "merge" ] && [ -f "$dst" ]; then
+            cat "$dst" 2>/dev/null || true
+        fi
+        printf '===KGX_SPLIT===\n'
+        cat "$src_path" 2>/dev/null || true
+    } | awk -v out_file="$tmp" '
+    BEGIN {
+        phase = 0
+        ord_cnt = 0
+        imported = 0
+        skipped = 0
+        hdr = "# id\tlabel\tcategory\tsoc_family\tgpu_family\ttier\tmax_hz\tram_gb\tbrand\tmanufacturer\tmodel\tdevice\tproduct\tfingerprint\tnotes"
+    }
+    {
+        line = $0
+        gsub(/\r/, "", line)
+        if (line == "===KGX_SPLIT===") {
+            phase = 1
+            next
+        }
+        tline = line
+        gsub(/^[ \t]+|[ \t]+$/, "", tline)
+        if (tline == "" || substr(tline, 1, 1) == "#") next
+
+        n = 0
+        for (k = 1; k <= 15; k++) f[k] = ""
+
+        if (index(line, "\t") > 0) {
+            n = split(line, rawf, "\t")
+            if (n < 13) {
+                if (phase == 1) skipped++
+                next
+            }
+            for (k = 1; k <= 15; k++) {
+                v = (k <= n) ? rawf[k] : ""
+                gsub(/^[ \t]+|[ \t]+$/, "", v)
+                f[k] = v
+            }
+            if (f[14] == "") f[14] = "-"
+            if (f[15] == "") f[15] = "Imported profile"
+        } else if (phase == 1 && index(line, "|") > 0) {
+            n = split(line, rawf, "|")
+            if (n < 5) {
+                skipped++
+                next
+            }
+            for (k = 1; k <= n; k++) {
+                gsub(/^[ \t]+|[ \t]+$/, "", rawf[k])
+            }
+            f[1] = rawf[1]
+            f[2] = rawf[2]
+            f[9] = rawf[3]
+            f[10] = rawf[3]
+            f[11] = rawf[4]
+            f[12] = rawf[5]
+            f[13] = (n >= 6 && rawf[6] != "") ? rawf[6] : rawf[5]
+
+            bl = tolower(f[9])
+            def_soc = (bl == "apple" || bl == "iphone") ? "apple" : "snapdragon"
+            def_gpu = (bl == "apple" || bl == "iphone") ? "apple" : "adreno"
+            def_cat = (bl == "apple" || bl == "iphone") ? "iphone" : (bl == "samsung" ? "samsung_ultra" : "other_gaming")
+
+            f[4] = (n >= 7 && rawf[7] != "") ? tolower(rawf[7]) : def_soc
+            f[5] = (n >= 8 && rawf[8] != "") ? tolower(rawf[8]) : def_gpu
+            f[7] = (n >= 9 && rawf[9] != "") ? rawf[9] : "120"
+            f[8] = (n >= 10 && rawf[10] != "") ? rawf[10] : "12"
+            f[3] = (n >= 11 && rawf[11] != "") ? rawf[11] : def_cat
+            f[6] = "3"
+            f[14] = "-"
+            f[15] = "Imported via file list"
+        } else {
+            if (phase == 1) skipped++
+            next
+        }
+
+        id = f[1]
+        if (id !~ /^[A-Za-z0-9_.-]+$/ || index(id, "..") > 0) {
+            if (phase == 1) skipped++
+            next
+        }
+
+        bad = 0
+        for (k = 1; k <= 14; k++) {
+            if (f[k] ~ /[;`$<>|&\t'\'']/) {
+                bad = 1
+                break
+            }
+        }
+        gsub(/[\t\r\n]/, " ", f[15])
+        if (bad || f[2] == "" || f[9] == "" || f[10] == "" || f[11] == "" || f[12] == "" || f[13] == "") {
+            if (phase == 1) skipped++
+            next
+        }
+
+        if (f[3] == "") f[3] = "other_gaming"
+        if (f[4] == "") f[4] = "snapdragon"
+        if (f[5] == "") f[5] = "adreno"
+
+        t_val = (f[6] ~ /^[0-9]+$/) ? (f[6] + 0) : 2
+        if (t_val < 1) t_val = 1
+        if (t_val > 3) t_val = 3
+        f[6] = t_val
+
+        hz_val = (f[7] ~ /^[0-9]+$/) ? (f[7] + 0) : 120
+        if (hz_val < 60) hz_val = 60
+        if (hz_val > 240) hz_val = 240
+        f[7] = hz_val
+
+        ram_val = (f[8] ~ /^[0-9]+$/) ? (f[8] + 0) : 12
+        if (ram_val < 2) ram_val = 2
+        if (ram_val > 64) ram_val = 64
+        f[8] = ram_val
+
+        row = f[1]
+        for (k = 2; k <= 15; k++) {
+            row = row "\t" f[k]
+        }
+
+        if (!(id in rows)) {
+            ord[++ord_cnt] = id
+        }
+        rows[id] = row
+        if (phase == 1) imported++
+    }
+    END {
+        if (imported > 0) {
+            print hdr > out_file
+            for (i = 1; i <= ord_cnt; i++) {
+                id = ord[i]
+                print rows[id] > out_file
+            }
+            close(out_file)
+        }
+        printf "%d\t%d\t%d\n", imported, skipped, ord_cnt
+    }')" || {
+        rm -f "$tmp" 2>/dev/null || true
+        printf '{"ok":false,"error":"Failed parsing import file"}\n'
+        return 1
+    }
+
+    IFS='	' read -r imp skp tot <<EOF
+$stats
+EOF
+    [ "${imp:-0}" -gt 0 ] && [ -f "$tmp" ] || {
+        rm -f "$tmp" 2>/dev/null || true
+        printf '{"ok":false,"error":"No valid device rows found in file"}\n'
+        return 1
+    }
+
+    mv "$tmp" "$dst" && chmod 0644 "$dst" 2>/dev/null || {
+        rm -f "$tmp" 2>/dev/null || true
+        printf '{"ok":false,"error":"Failed saving device_catalog.tsv"}\n'
+        return 1
+    }
+
+    kgx_log "INFO" "spoof" "Imported $imp device rows ($mode) from $src_path (skipped=$skp, catalog=$tot)."
+    printf '{"ok":true,"mode":"%s","imported":%s,"skipped":%s,"total_catalog":%s,"path":"%s"}\n' \
+        "$mode" "$imp" "$skp" "$tot" "$(json_escape "$src_path")"
+    return 0
+}
+
+spoof_catalog_status_json() {
+    local cust=0 cat_c=0 builtin_c=0 ext_c=0 cat_exists="false" ext_exists="false"
+    [ -f "$KGX_DATA_DIR/profiles/custom_profiles.tsv" ] && cust="$(awk '!/^[ \t]*#/ && NF>=14{c++} END{print c+0}' "$KGX_DATA_DIR/profiles/custom_profiles.tsv" 2>/dev/null)"
+    if [ -f "$KGX_DATA_DIR/profiles/device_catalog.tsv" ]; then
+        cat_exists="true"
+        cat_c="$(awk '!/^[ \t]*#/ && NF>=14{c++} END{print c+0}' "$KGX_DATA_DIR/profiles/device_catalog.tsv" 2>/dev/null)"
+    fi
+    [ -f "$KGX_MODDIR/data/devices.tsv" ] && builtin_c="$(awk '!/^[ \t]*#/ && NF>=14{c++} END{print c+0}' "$KGX_MODDIR/data/devices.tsv" 2>/dev/null)"
+    if [ -f "$KGX_MODDIR/data/devices_extended.tsv" ]; then
+        ext_exists="true"
+        ext_c="$(awk '!/^[ \t]*#/ && NF>=14{c++} END{print c+0}' "$KGX_MODDIR/data/devices_extended.tsv" 2>/dev/null)"
+    fi
+    printf '{"ok":true,"catalog_exists":%s,"extended_exists":%s,"custom_count":%s,"catalog_count":%s,"builtin_count":%s,"extended_count":%s}\n' \
+        "$cat_exists" "$ext_exists" "${cust:-0}" "${cat_c:-0}" "${builtin_c:-0}" "${ext_c:-0}"
+}
+
+spoof_clear_catalog() {
+    rm -f "$KGX_DATA_DIR/profiles/device_catalog.tsv" 2>/dev/null || true
+    kgx_log "INFO" "spoof" "Cleared imported external device_catalog.tsv."
+    printf '{"ok":true,"cleared":true}\n'
     return 0
 }
 
@@ -271,6 +678,17 @@ spoof_restore() {
     local orig_file="$KGX_DATA_DIR/state/orig_props.tsv"
     local active_file="$KGX_DATA_DIR/state/active_spoof.env"
     local rp_bin prop orig_val cur_val restored=0
+
+    # Never replay a snapshot from a different ROM or a previously spoofed boot.
+    # After a full reboot Android loads the ROM's own values.
+    if [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
+        if [ "$preserve_global" = "1" ] && [ "${SAFE_MODE:-0}" != "1" ]; then
+            rm -f "$KGX_MODDIR/system.prop" "$active_file" "$KGX_DATA_DIR/state/zygisk_rules.conf"
+        else
+            rm -f "$KGX_MODDIR/system.prop" "$active_file" "$KGX_DATA_DIR/state/zygisk_rules.conf" "$KGX_DATA_DIR/state/game_hw_spoof.env"
+        fi
+        return $?
+    fi
 
     kgx_load_config
     if [ "$preserve_global" = "1" ] && [ "${SAFE_MODE:-0}" != "1" ] && [ "${SPOOF_ENABLED:-1}" = "1" ]; then
@@ -300,7 +718,7 @@ spoof_restore() {
         done < "$orig_file"
     fi
 
-    rm -f "$active_file" "$KGX_DATA_DIR/state/zygisk_rules.conf" 2>/dev/null || true
+    rm -f "$active_file" "$KGX_DATA_DIR/state/zygisk_rules.conf" "$KGX_DATA_DIR/state/game_hw_spoof.env" 2>/dev/null || true
     kgx_log "INFO" "spoof" "Restored stock device properties ($restored properties reverted)."
     return 0
 }

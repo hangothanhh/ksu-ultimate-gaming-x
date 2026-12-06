@@ -96,6 +96,24 @@ cmd_status() {
     local d_running="false" d_pid=0
     local active="false" act_pkg="" act_name="" act_mode="${DEFAULT_MODE:-high_performance}" act_fps=0
     local sp_active="false" sp_id="" sp_label="" sp_model="" sp_brand="" sp_device=""
+    local gw_ch_en="false" gw_ram_en="false" gw_cid="" gw_clbl="" gw_soc="" gw_ram_gb=0
+    local GAME_HW_ACTIVE="" CHIPSET_ENABLED="" CHIPSET_PRESET="" CHIPSET_LABEL="" SOC_MODEL="" RAM_ENABLED="" RAM_GB=""
+    [ "${SPOOF_CHIPSET_ENABLED:-1}" = "1" ] && gw_ch_en="true"
+    [ "${SPOOF_RAM_ENABLED:-1}" = "1" ] && gw_ram_en="true"
+    if [ -f "$KGX_DATA_DIR/state/game_hw_spoof.env" ]; then
+        . "$KGX_DATA_DIR/state/game_hw_spoof.env"
+        if [ "${GAME_HW_ACTIVE:-0}" = "1" ]; then
+            if [ "${CHIPSET_ENABLED:-0}" = "1" ]; then
+                gw_cid="${CHIPSET_PRESET:-}"
+                gw_clbl="${CHIPSET_LABEL:-}"
+                gw_soc="${SOC_MODEL:-}"
+            fi
+            if [ "${RAM_ENABLED:-0}" = "1" ]; then
+                gw_ram_gb="${RAM_GB:-0}"
+                case "$gw_ram_gb" in ''|*[!0-9]*) gw_ram_gb=0 ;; esac
+            fi
+        fi
+    fi
     local temps batt_c cpu_c gpu_c prev_st="NORMAL" therm_eval therm_stage therm_fps
     local cpu_gpu_json ram_m ram_tot ram_avail ram_used ram_pct psi_some psi_full ram_lvl
     local cur_hz live_fps net_tr fps_json
@@ -239,7 +257,7 @@ EOF
         "$(json_escape "$REAL_DEVICE")" "$(json_escape "$REAL_PRODUCT")" "$(json_escape "$SOC_PLATFORM")" \
         "$(json_escape "$GPU_MODEL")" "$(json_escape "$GPU_VENDOR")" "${HW_TIER:-2}" "${REAL_ANDROID_API:-0}" \
         "$([ "${SOC_VENDOR:-}" = "exynos" ] && printf true || printf false)"
-    printf '"spoof":{"active":%s,"enabled":%s,"play_integrity_shield":%s,"play_integrity_shield_active":%s,"exclude_settings":%s,"denylist_count":%s,"global_profile":"%s","system_prop_active":%s,"profile_id":"%s","label":"%s","brand":"%s","model":"%s","device":"%s","current_prop_model":"%s","current_prop_marketname":"%s"},' \
+    printf '"spoof":{"active":%s,"enabled":%s,"play_integrity_shield":%s,"play_integrity_shield_active":%s,"exclude_settings":%s,"denylist_count":%s,"global_profile":"%s","system_prop_active":%s,"profile_id":"%s","label":"%s","brand":"%s","model":"%s","device":"%s","current_prop_model":"%s","current_prop_marketname":"%s","chipset_enabled":%s,"chipset_preset":"%s","resolved_chipset_id":"%s","resolved_chipset_label":"%s","resolved_soc_model":"%s","ram_spoof_enabled":%s,"ram_spoof_gb":"%s","resolved_ram_gb":%s},' \
         "$sp_active" "$([ "${SPOOF_ENABLED:-1}" = "1" ] && printf true || printf false)" \
         "$([ "${PLAY_INTEGRITY_SHIELD:-1}" = "1" ] && printf true || printf false)" \
         "$pi_shield_act" "$sp_ex_set" "${sp_deny_cnt:-0}" \
@@ -248,7 +266,10 @@ EOF
         "$(json_escape "$sp_id")" "$(json_escape "$sp_label")" "$(json_escape "$sp_brand")" \
         "$(json_escape "$sp_model")" "$(json_escape "$sp_device")" \
         "$(json_escape "$(getprop ro.product.model 2>/dev/null | tr -d '\r')")" \
-        "$(json_escape "$cur_mkt")"
+        "$(json_escape "$cur_mkt")" \
+        "$gw_ch_en" "$(json_escape "${SPOOF_CHIPSET_PRESET:-auto}")" \
+        "$(json_escape "$gw_cid")" "$(json_escape "$gw_clbl")" "$(json_escape "$gw_soc")" \
+        "$gw_ram_en" "$(json_escape "${SPOOF_RAM_GB:-auto}")" "${gw_ram_gb:-0}"
     printf '"session":{"active":%s,"package":"%s","name":"%s","mode":"%s","target_fps":%s},' \
         "$active" "$(json_escape "$act_pkg")" "$(json_escape "$act_name")" "$(json_escape "$act_mode")" "${act_fps:-0}"
     printf '"cpu_gpu":%s,' "$cpu_gpu_json"
@@ -411,8 +432,9 @@ cmd_games_upsert() {
 
 cmd_profiles_list() {
     local pkg="${1:-}"
-    local first=1 src pid label cat soc gpu tier max_hz ram brand mfg model dev prod fp notes is_cust
+    local first=1 src pid label cat soc gpu tier max_hz ram brand mfg model dev prod fp notes is_cust src_tag
     local grow="" pref_adreno="" pref_mali="" _s
+    local seen_ids="|" total_cnt=0 catalog_cnt=0 extended_cnt=0
 
     hw_load
     if [ -n "$pkg" ]; then
@@ -426,28 +448,51 @@ EOF
 
     printf '{"gpu_vendor":"%s","hw_tier":%s,"profiles":[' "$(json_escape "$GPU_VENDOR")" "${HW_TIER:-2}"
 
-    for src in "$KGX_DATA_DIR/profiles/custom_profiles.tsv" "$KGX_MODDIR/data/devices.tsv"; do
+    for src in \
+        "$KGX_DATA_DIR/profiles/custom_profiles.tsv" \
+        "$KGX_DATA_DIR/profiles/device_catalog.tsv" \
+        "$KGX_MODDIR/data/devices.tsv" \
+        "$KGX_MODDIR/data/devices_extended.tsv"; do
         [ -f "$src" ] || continue
         case "$src" in
-            *custom_profiles.tsv) is_cust="true" ;;
-            *) is_cust="false" ;;
+            *custom_profiles.tsv) is_cust="true"; src_tag="custom" ;;
+            *device_catalog.tsv) is_cust="false"; src_tag="catalog" ;;
+            *devices_extended.tsv) is_cust="false"; src_tag="extended" ;;
+            *) is_cust="false"; src_tag="builtin" ;;
         esac
         while IFS='	' read -r pid label cat soc gpu tier max_hz ram brand mfg model dev prod fp notes || [ -n "$pid" ]; do
             case "$pid" in ''|\#*) continue ;; esac
+            case "$seen_ids" in *"|$pid|"*) continue ;; esac
+            seen_ids="${seen_ids}${pid}|"
+            total_cnt=$((total_cnt + 1))
+            [ "$src_tag" = "catalog" ] && catalog_cnt=$((catalog_cnt + 1))
+            [ "$src_tag" = "extended" ] && extended_cnt=$((extended_cnt + 1))
+
+            notes="${notes%$KGX_CR}"
             [ "$fp" = "-" ] && fp=""
             matcher_score_fields "$pid" "$gpu" "$tier" "$max_hz" "$pref_adreno" "$pref_mali"
 
             [ "$first" -eq 0 ] && printf ','
             first=0
-            printf '{"id":"%s","label":"%s","category":"%s","soc_family":"%s","gpu_family":"%s","tier":%s,"max_hz":%s,"ram_gb":%s,"brand":"%s","manufacturer":"%s","model":"%s","device":"%s","product":"%s","fingerprint":"%s","notes":"%s","custom":%s,"compat_score":%s,"compat_level":"%s","compat_reason":"%s"}' \
-                "$(json_escape "$pid")" "$(json_escape "$label")" "$(json_escape "$cat")" \
-                "$(json_escape "$soc")" "$(json_escape "$gpu")" "${tier:-2}" "${max_hz:-120}" "${ram:-12}" \
-                "$(json_escape "$brand")" "$(json_escape "$mfg")" "$(json_escape "$model")" \
-                "$(json_escape "$dev")" "$(json_escape "$prod")" "$(json_escape "$fp")" \
-                "$(json_escape "$notes")" "$is_cust" "$MATCH_SCORE" "$(json_escape "$MATCH_COMPAT")" "$(json_escape "$MATCH_REASON")"
+            case "${pid}${label}${cat}${soc}${gpu}${brand}${mfg}${model}${dev}${prod}${fp}${notes}${MATCH_REASON}" in
+                *\\*|*\"*|*"$KGX_NL"*)
+                    printf '{"id":"%s","label":"%s","category":"%s","soc_family":"%s","gpu_family":"%s","tier":%s,"max_hz":%s,"ram_gb":%s,"brand":"%s","manufacturer":"%s","model":"%s","device":"%s","product":"%s","fingerprint":"%s","notes":"%s","custom":%s,"source":"%s","compat_score":%s,"compat_level":"%s","compat_reason":"%s"}' \
+                        "$(json_escape "$pid")" "$(json_escape "$label")" "$(json_escape "$cat")" \
+                        "$(json_escape "$soc")" "$(json_escape "$gpu")" "${tier:-2}" "${max_hz:-120}" "${ram:-12}" \
+                        "$(json_escape "$brand")" "$(json_escape "$mfg")" "$(json_escape "$model")" \
+                        "$(json_escape "$dev")" "$(json_escape "$prod")" "$(json_escape "$fp")" \
+                        "$(json_escape "$notes")" "$is_cust" "$src_tag" "$MATCH_SCORE" "$(json_escape "$MATCH_COMPAT")" "$(json_escape "$MATCH_REASON")"
+                    ;;
+                *)
+                    printf '{"id":"%s","label":"%s","category":"%s","soc_family":"%s","gpu_family":"%s","tier":%s,"max_hz":%s,"ram_gb":%s,"brand":"%s","manufacturer":"%s","model":"%s","device":"%s","product":"%s","fingerprint":"%s","notes":"%s","custom":%s,"source":"%s","compat_score":%s,"compat_level":"%s","compat_reason":"%s"}' \
+                        "$pid" "$label" "$cat" "$soc" "$gpu" "${tier:-2}" "${max_hz:-120}" "${ram:-12}" \
+                        "$brand" "$mfg" "$model" "$dev" "$prod" "$fp" \
+                        "$notes" "$is_cust" "$src_tag" "$MATCH_SCORE" "$MATCH_COMPAT" "$MATCH_REASON"
+                    ;;
+            esac
         done < "$src"
     done
-    printf ']}\n'
+    printf '],"total_count":%s,"catalog_count":%s,"extended_count":%s}\n' "$total_cnt" "$catalog_cnt" "$extended_cnt"
 }
 
 cmd_engine_get() {
@@ -459,6 +504,10 @@ cmd_engine_get() {
     printf '"PLAY_INTEGRITY_SHIELD":%s,' "$PLAY_INTEGRITY_SHIELD"
     printf '"SPOOF_EXCLUDE_SETTINGS":%s,' "$SPOOF_EXCLUDE_SETTINGS"
     printf '"GLOBAL_SPOOF_PROFILE":"%s",' "$(json_escape "${GLOBAL_SPOOF_PROFILE:-realme_14_5g}")"
+    printf '"SPOOF_CHIPSET_ENABLED":%s,' "$SPOOF_CHIPSET_ENABLED"
+    printf '"SPOOF_CHIPSET_PRESET":"%s",' "$(json_escape "${SPOOF_CHIPSET_PRESET:-auto}")"
+    printf '"SPOOF_RAM_ENABLED":%s,' "$SPOOF_RAM_ENABLED"
+    printf '"SPOOF_RAM_GB":"%s",' "$(json_escape "${SPOOF_RAM_GB:-auto}")"
     printf '"DEFAULT_MODE":"%s",' "$(json_escape "$DEFAULT_MODE")"
     printf '"FPS_ENGINE_ENABLED":%s,' "$FPS_ENGINE_ENABLED"
     printf '"DISPLAY_AUTO_HZ":%s,' "$DISPLAY_AUTO_HZ"
@@ -565,10 +614,14 @@ diag_emit_raw() {
     printf 'SOC / GPU          : %s (%s) / %s (%s)\n' "${SOC_PLATFORM:-unknown}" "${SOC_VENDOR:-unknown}" "${GPU_MODEL:-unknown}" "${GPU_VENDOR:-unknown}"
     printf 'HW Tier / Max Hz   : %s / %s Hz (supported: %s)\n' "${HW_TIER:-1}" "${DISPLAY_MAX_HZ:-60}" "${DISPLAY_SUPPORTED_HZ:-60}"
     printf 'Daemon             : running=%s pid=%s\n' "$d_running" "${d_pid:-0}"
+    if [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
+        printf 'Device identity    : stock only (%s)\n' "$(cat "$KGX_MODDIR/.stock_identity_only")"
+    fi
     printf 'Active Session     : %s\n' "$active_s"
     printf 'Display Settings   : peak=%s min=%s sec_rrm=%s\n' "${peak_rr:-null}" "${min_rr:-null}" "${sec_rrm:-null}"
-    printf 'Config Flags       : SAFE_MODE=%s AUTO=%s SPOOF=%s PI_SHIELD=%s EX_SETTINGS=%s DENY_CNT=%s\n' \
-        "${SAFE_MODE:-0}" "${AUTO_OPTIMIZE:-1}" "${SPOOF_ENABLED:-1}" "${PLAY_INTEGRITY_SHIELD:-1}" "${SPOOF_EXCLUDE_SETTINGS:-1}" "${deny_cnt:-0}"
+    printf 'Config Flags       : SAFE_MODE=%s AUTO=%s SPOOF=%s PI_SHIELD=%s EX_SETTINGS=%s DENY_CNT=%s CHIPSET=%s(%s) RAM=%s(%s)\n' \
+        "${SAFE_MODE:-0}" "${AUTO_OPTIMIZE:-1}" "${SPOOF_ENABLED:-1}" "${PLAY_INTEGRITY_SHIELD:-1}" "${SPOOF_EXCLUDE_SETTINGS:-1}" "${deny_cnt:-0}" \
+        "${SPOOF_CHIPSET_ENABLED:-1}" "${SPOOF_CHIPSET_PRESET:-auto}" "${SPOOF_RAM_ENABLED:-1}" "${SPOOF_RAM_GB:-auto}"
     printf 'Thermal/Ext/Freeze : GUARD=%s UNLOCK=%s SWEET=%s MAX_CLK=%s SOFT_STEP=%s GOS=%s EXT_OFF=%s RES=%s FREEZER=%s BYPASS=%s\n' \
         "${THERMAL_GUARD_ENABLED:-1}" "${THERMAL_UNLOCK:-0}" "${SUSTAINED_SWEET_SPOT:-0}" "${MAX_CLOCK_LOCK:-0}" \
         "${SOFT_THERMAL_STEP:-0}" "${GOS_NEUTRALIZE:-0}" "${EXT_DISPLAY_SCREEN_OFF:-0}" "${RES_OVERRIDE_ENABLED:-0}" \
@@ -775,6 +828,15 @@ EOF
             conflicts)
                 spoof_check_conflicts
                 ;;
+            import)
+                spoof_import_device_list "${1:-}" "${2:-merge}"
+                ;;
+            catalog-status)
+                spoof_catalog_status_json
+                ;;
+            clear-catalog)
+                spoof_clear_catalog
+                ;;
             *)
                 printf '{"ok":false,"error":"Unknown profiles subcommand"}\n'; exit 1 ;;
         esac
@@ -784,6 +846,10 @@ EOF
         [ $# -gt 0 ] && shift
         case "$action" in
             apply-global)
+                if [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
+                    printf '{"ok":false,"error":"This device must keep its stock identity for lock screen compatibility."}\n'
+                    exit 1
+                fi
                 gpid="${1:-${GLOBAL_SPOOF_PROFILE:-realme_14_5g}}"
                 kgx_sanitize_id "$gpid" || { printf '{"ok":false,"error":"Invalid profile id"}\n'; exit 1; }
                 drow="$(matcher_get_device_row "$gpid")" || { printf '{"ok":false,"error":"Unknown device profile"}\n'; exit 1; }
@@ -806,7 +872,13 @@ EOF
                 spoof_clear_system_prop
                 spoof_restore 0
                 kgx_set_config "SPOOF_ENABLED" "0"
+                kgx_set_config "SPOOF_CHIPSET_ENABLED" "0"
+                kgx_set_config "SPOOF_RAM_ENABLED" "0"
+                rm -f "$KGX_DATA_DIR/state/game_hw_spoof.env" 2>/dev/null || true
                 printf '{"ok":true}\n'
+                ;;
+            chipsets)
+                spoof_list_chipsets_json
                 ;;
             refresh-gms)
                 spoof_refresh_gms
@@ -851,15 +923,22 @@ EOF
                 [ -z "$diag_fp_orig" ] || [ "$diag_fp_orig" = "$diag_fp_cur" ] && diag_fp_ok="true"
                 diag_procs=""
                 diag_cnt=0
+                diag_gw_procs=""
+                diag_gw_cnt=0
                 if command -v logcat >/dev/null 2>&1; then
                     for dp in $(logcat -d -s KGX_PIShield 2>/dev/null | awk '/Shield active in / { sub(/.*Shield active in /, ""); sub(/ \(.*/, ""); if (!s[$0]++) print $0 }'); do
                         [ "$diag_cnt" -gt 0 ] && diag_procs="${diag_procs},"
                         diag_procs="${diag_procs}\"$(json_escape "$dp")\""
                         diag_cnt=$((diag_cnt + 1))
                     done
+                    for gwp in $(logcat -d -s KGX_PIShield 2>/dev/null | awk '/GameHW active in / { sub(/.*GameHW active in /, ""); sub(/ \(.*/, ""); if (!s[$0]++) print $0 }'); do
+                        [ "$diag_gw_cnt" -gt 0 ] && diag_gw_procs="${diag_gw_procs},"
+                        diag_gw_procs="${diag_gw_procs}\"$(json_escape "$gwp")\""
+                        diag_gw_cnt=$((diag_gw_cnt + 1))
+                    done
                 fi
-                printf '{"ok":true,"zygisk_active":%s,"rezygisk_desc":"%s","fingerprint_stock":%s,"shielded_count":%s,"shielded_procs":[%s],"recent_logs":[]}\n' \
-                    "$diag_zyg" "$(json_escape "$diag_rz_desc")" "$diag_fp_ok" "$diag_cnt" "$diag_procs"
+                printf '{"ok":true,"zygisk_active":%s,"rezygisk_desc":"%s","fingerprint_stock":%s,"shielded_count":%s,"shielded_procs":[%s],"game_hw_count":%s,"game_hw_procs":[%s],"recent_logs":[]}\n' \
+                    "$diag_zyg" "$(json_escape "$diag_rz_desc")" "$diag_fp_ok" "$diag_cnt" "$diag_procs" "$diag_gw_cnt" "$diag_gw_procs"
                 ;;
             *)
                 printf '{"ok":false,"error":"Unknown spoof subcommand"}\n'; exit 1 ;;
@@ -871,6 +950,10 @@ EOF
         case "$action" in
             get) cmd_engine_get ;;
             set)
+                if [ "${1:-}" = SPOOF_ENABLED ] && [ "${2:-}" = 1 ] && [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
+                    printf '{"ok":false,"error":"This device must keep its stock identity for lock screen compatibility."}\n'
+                    exit 1
+                fi
                 if [ "$1" = "GLOBAL_SPOOF_PROFILE" ]; then
                     matcher_get_device_row "$2" >/dev/null 2>&1 || { printf '{"ok":false,"error":"Unknown device profile"}\n'; exit 1; }
                 fi
@@ -886,17 +969,26 @@ EOF
                                 gos_restore >/dev/null 2>&1 || true
                                 spoof_clear_system_prop
                                 spoof_restore 0 >/dev/null 2>&1 || true
+                                rm -f "$KGX_DATA_DIR/state/game_hw_spoof.env" 2>/dev/null || true
                             elif [ "${SPOOF_ENABLED:-1}" = "1" ]; then
                                 spoof_apply_global_persistent "${GLOBAL_SPOOF_PROFILE:-realme_14_5g}" >/dev/null 2>&1 || true
+                            else
+                                spoof_sync_game_hw_state >/dev/null 2>&1 || true
                             fi
                             ;;
                         SPOOF_ENABLED|GLOBAL_SPOOF_PROFILE)
                             if [ "${SAFE_MODE:-0}" = "1" ] || [ "${SPOOF_ENABLED:-1}" != "1" ]; then
                                 spoof_clear_system_prop
                                 spoof_restore 0 >/dev/null 2>&1 || true
+                                if [ "${SAFE_MODE:-0}" != "1" ]; then
+                                    spoof_sync_game_hw_state >/dev/null 2>&1 || true
+                                fi
                             else
                                 spoof_apply_global_persistent "${GLOBAL_SPOOF_PROFILE:-realme_14_5g}" >/dev/null 2>&1 || true
                             fi
+                            ;;
+                        SPOOF_CHIPSET_ENABLED|SPOOF_CHIPSET_PRESET|SPOOF_RAM_ENABLED|SPOOF_RAM_GB)
+                            spoof_sync_game_hw_state >/dev/null 2>&1 || true
                             ;;
                         SPOOF_EXCLUDE_SETTINGS)
                             command -v am >/dev/null 2>&1 && am force-stop com.android.settings >/dev/null 2>&1 || true
@@ -1014,6 +1106,8 @@ EOF
                 display_internal_power_on >/dev/null 2>&1 || true
                 gos_restore >/dev/null 2>&1 || true
                 spoof_clear_system_prop
+                spoof_restore 0 >/dev/null 2>&1 || true
+                rm -f "$KGX_DATA_DIR/state/game_hw_spoof.env" 2>/dev/null || true
                 cmd_daemon stop >/dev/null 2>&1 || true
                 printf '{"ok":true,"safe_mode":true}\n'
                 ;;
@@ -1023,6 +1117,8 @@ EOF
                 kgx_load_config
                 if [ "${SPOOF_ENABLED:-1}" = "1" ]; then
                     spoof_apply_global_persistent "${GLOBAL_SPOOF_PROFILE:-realme_14_5g}" >/dev/null 2>&1 || true
+                else
+                    spoof_sync_game_hw_state >/dev/null 2>&1 || true
                 fi
                 printf '{"ok":true,"safe_mode":false}\n'
                 ;;

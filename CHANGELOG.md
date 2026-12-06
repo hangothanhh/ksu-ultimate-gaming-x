@@ -6,9 +6,17 @@ All notable changes to **KSU Ultimate Gaming X** are documented in this file bas
 
 ---
 
-## [Unreleased] (Post-v1.0.0 Governance & Reproducible Build Update)
+## [Unreleased] (Post-v1.0.0 Governance, Build & GameHW Spoof Update)
 
 ### Added
+- **External File-List Device Catalog Updater & 2017–2026 Profile Support (Gitignored)**:
+  - Added pure POSIX external catalog import/status/clear support (`kgxctl profiles import <path> [merge|replace]`, `profiles catalog-status`, `profiles clear-catalog`) supporting both 15-column `.tsv` and compact pipe-delimited `.list` files under safe storage prefixes (`/sdcard/`, `/storage/emulated/0/`, `/data/local/tmp/`, `$KGX_DATA_DIR`), persisting to `$KGX_DATA_DIR/profiles/device_catalog.tsv` across module upgrades.
+  - Added 5 Apple Silicon presets (`apple_a15`, `apple_a16`, `apple_a17_pro`, `apple_a18_pro`, `apple_a19_pro` — 18 SoC presets total) in `chipsets.tsv` / `chipsets.json` / `common.sh` / `spoof.sh`, upgraded `matcher.sh`, `kgxctl`, and Rust `kgx-core` to resolve 4 priority tiers (`custom_profiles.tsv` -> `device_catalog.tsv` -> `devices.tsv` -> optional gitignored `devices_extended.tsv`), and added Companion APK **"Nhập File List"** UI, `iPhone / Apple` & `OnePlus / Pixel / Khác` category filters, and lazy `+60` pagination.
+  - Enforced strict `.gitignore` and CI + `verify_all.py` guardrails ensuring `local/` and `module/data/devices_extended.*` are never committed to Git. *(All file-list workflows & Apple SoC resolution verified in Stage 3–5 E2E tests.)*
+- **In-Process Game-Only Chipset (SoC) & RAM Spoofing (`MODE_GAME_HW`)**:
+  - Added 18 verified SoC preset definitions in [module/data/chipsets.tsv](module/data/chipsets.tsv) and [module/data/chipsets.json](module/data/chipsets.json) (`sm8850`..`tensor_g3` + `apple_a15`..`apple_a19_pro`) while keeping `devices.tsv` backwards compatible (15 columns).
+  - Added config keys `SPOOF_CHIPSET_ENABLED`, `SPOOF_CHIPSET_PRESET`, `SPOOF_RAM_ENABLED`, and `SPOOF_RAM_GB` with validation in `common.sh`, `customize.sh` upgrade migration, `spoof_sync_game_hw_state` (`state/game_hw_spoof.env`), identical schemas in `kgxctl` + Rust `kgx-core`, `kgxctl spoof chipsets`, and Companion APK Tab 2 UI cards.
+  - Upgraded `companion/zygisk-spoof/src/main.cpp` to apply Chipset (`android.os.Build.SOC_MODEL`/`SOC_MANUFACTURER`/`BOARD`/`HARDWARE`, in-process `ro.soc.*`/`ro.board.platform`/`ro.hardware*` properties, `/proc/cpuinfo` `Hardware :`) and RAM (`Process.getTotalMemory`/`getFreeMemory`, `sysconf`, `sysinfo`, virtual `/proc/meminfo` via `memfd_create`) **strictly inside enabled game processes** (`games.tsv`/`custom_games.tsv`, excluding system/Google/Settings/denylist and `system_server`), plus late-loaded `/data/app/*.so` AArch64 GOT/PLT patching without calling Zygisk `Api*` after `postAppSpecialize`. *(Compiled ARM64 ELF + Stage 3–6 mock-verified; physical game verification pending.)*
 - Added [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) (+ [docs/vi/CODE_OF_CONDUCT.md](docs/vi/CODE_OF_CONDUCT.md)), [.gitattributes](.gitattributes), KernelSU Manager OTA feed [update.json](update.json), and tag-triggered draft workflow `.github/workflows/release.yml`.
 - Added `SPDX-License-Identifier: GPL-3.0-or-later` headers across all 43 project-authored source files (preserving [companion/zygisk-spoof/include/zygisk.hpp](companion/zygisk-spoof/include/zygisk.hpp) unmodified).
 - Bundled `LICENSE` and `NOTICE` directly inside both `KSU-Ultimate-Gaming-X-v1.0.0.zip` and Companion APK `assets/` via `build_zip.py` / `build_apk.py` (enforced by `tests/verify_all.py` Stages 6–7).

@@ -78,6 +78,10 @@ else
         !/^SPOOF_MODE=/ && !/^SPOOF_MINIMAL_MODE=/ && !/^NET_RESTRICT_BG=/ { print }
         /^PLAY_INTEGRITY_SHIELD=/ { has_pis = 1 }
         /^SPOOF_EXCLUDE_SETTINGS=/ { has_ses = 1 }
+        /^SPOOF_CHIPSET_ENABLED=/ { has_sce = 1 }
+        /^SPOOF_CHIPSET_PRESET=/ { has_scp = 1 }
+        /^SPOOF_RAM_ENABLED=/ { has_sre = 1 }
+        /^SPOOF_RAM_GB=/ { has_srg = 1 }
         /^SUSTAINED_SWEET_SPOT=/ { has_sws = 1 }
         /^GOS_NEUTRALIZE=/ { has_gos = 1 }
         /^EXT_DISPLAY_SCREEN_OFF=/ { has_ext = 1 }
@@ -86,6 +90,10 @@ else
         END {
             if (!has_pis) print "PLAY_INTEGRITY_SHIELD=1"
             if (!has_ses) print "SPOOF_EXCLUDE_SETTINGS=1"
+            if (!has_sce) print "SPOOF_CHIPSET_ENABLED=1"
+            if (!has_scp) print "SPOOF_CHIPSET_PRESET=auto"
+            if (!has_sre) print "SPOOF_RAM_ENABLED=1"
+            if (!has_srg) print "SPOOF_RAM_GB=auto"
             if (!has_sws) print "SUSTAINED_SWEET_SPOT=0"
             if (!has_gos) print "GOS_NEUTRALIZE=0"
             if (!has_ext) print "EXT_DISPLAY_SCREEN_OFF=0"
@@ -154,6 +162,10 @@ if [ -f "$MODPATH/lib/common.sh" ] && [ -f "$MODPATH/lib/spoof.sh" ]; then
     . "$MODPATH/lib/display.sh"
     . "$MODPATH/lib/spoof.sh"
 
+    spoof_prepare_device_guard || kgx_abort "! Could not secure device identity in the staged module."
+    if [ -f "$MODPATH/.stock_identity_only" ]; then
+        kgx_ui "- Using stock Android device identity. Reboot after installing this update."
+    fi
     kgx_load_config
     hw_detect_all >/dev/null 2>&1 || true
     display_migrate_original >/dev/null 2>&1 || true
@@ -165,6 +177,9 @@ if [ -f "$MODPATH/lib/common.sh" ] && [ -f "$MODPATH/lib/spoof.sh" ]; then
     else
         spoof_clear_system_prop
     fi
+    if [ "${SAFE_MODE:-0}" != "1" ]; then
+        spoof_sync_game_hw_state >/dev/null 2>&1 || true
+    fi
 fi
 
 if [ ! -f "$KGX_DATA_DIR/config/spoof_denylist.list" ]; then
@@ -175,5 +190,6 @@ kgx_set_perm 0 0 0644 "$KGX_DATA_DIR/config/spoof_denylist.list" 2>/dev/null || 
 kgx_set_perm 0 0 0644 "$KGX_DATA_DIR/config/global.conf" 2>/dev/null || true
 kgx_set_perm 0 0 0644 "$KGX_DATA_DIR/config/custom_games.tsv" 2>/dev/null || true
 kgx_set_perm 0 0 0644 "$KGX_DATA_DIR/profiles/custom_profiles.tsv" 2>/dev/null || true
+[ -f "$KGX_DATA_DIR/profiles/device_catalog.tsv" ] && kgx_set_perm 0 0 0644 "$KGX_DATA_DIR/profiles/device_catalog.tsv" 2>/dev/null || true
 
 kgx_ui "- Installation complete! Open KSU Gaming X App to configure."

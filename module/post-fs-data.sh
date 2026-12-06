@@ -14,6 +14,7 @@ export KGX_DATA_DIR="${KGX_DATA_DIR:-/data/adb/ksu_gaming_x}"
 . "$KGX_MODDIR/lib/spoof.sh"
 
 kgx_init_dirs
+spoof_prepare_device_guard || { kgx_log "ERROR" "compat" "Device identity check failed, skipping boot changes."; exit 1; }
 
 # Terminate any leftover gaming_daemon processes from prior temproot/soft-reboot sessions
 kgx_kill_stale_daemons
@@ -25,6 +26,7 @@ rm -f \
     "$KGX_DATA_DIR/state/active_spoof.env" \
     "$KGX_DATA_DIR/state/thermal_stage.state" \
     "$KGX_DATA_DIR/state/live_status.json" \
+    "$KGX_DATA_DIR/state/game_hw_spoof.env" \
     "$KGX_DATA_DIR/state/zygisk_rules.conf" 2>/dev/null || true
 
 # Bootloop protection counter: reset in service.sh once sys.boot_completed=1
@@ -55,6 +57,10 @@ elif [ "${SPOOF_ENABLED:-1}" = "1" ]; then
     spoof_apply_global_persistent "${GLOBAL_SPOOF_PROFILE:-realme_14_5g}"
 else
     spoof_clear_system_prop
+fi
+
+if [ "${SAFE_MODE:-0}" != "1" ]; then
+    spoof_sync_game_hw_state >/dev/null 2>&1 || true
 fi
 
 exit 0

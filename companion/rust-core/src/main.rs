@@ -153,6 +153,10 @@ fn load_config(moddir: &str, datadir: &str) -> HashMap<String, String> {
         ("PLAY_INTEGRITY_SHIELD", "1"),
         ("SPOOF_EXCLUDE_SETTINGS", "1"),
         ("GLOBAL_SPOOF_PROFILE", "realme_14_5g"),
+        ("SPOOF_CHIPSET_ENABLED", "1"),
+        ("SPOOF_CHIPSET_PRESET", "auto"),
+        ("SPOOF_RAM_ENABLED", "1"),
+        ("SPOOF_RAM_GB", "auto"),
         ("DEFAULT_MODE", "high_performance"),
         ("FPS_ENGINE_ENABLED", "1"),
         ("DISPLAY_AUTO_HZ", "1"),
@@ -1535,13 +1539,17 @@ fn detect_transport(sys_root: &str) -> &'static str {
 fn cmd_engine_get(moddir: &str, datadir: &str) {
     let cfg = load_config(moddir, datadir);
     println!(
-        "{{\"AUTO_OPTIMIZE\":{},\"SAFE_MODE\":{},\"SPOOF_ENABLED\":{},\"PLAY_INTEGRITY_SHIELD\":{},\"SPOOF_EXCLUDE_SETTINGS\":{},\"GLOBAL_SPOOF_PROFILE\":\"{}\",\"DEFAULT_MODE\":\"{}\",\"FPS_ENGINE_ENABLED\":{},\"DISPLAY_AUTO_HZ\":{},\"TOUCH_OPT_ENABLED\":{},\"RAM_OPT_ENABLED\":{},\"THERMAL_GUARD_ENABLED\":{},\"THERMAL_UNLOCK\":{},\"SUSTAINED_SWEET_SPOT\":{},\"MAX_CLOCK_LOCK\":{},\"SOFT_THERMAL_STEP\":{},\"GOS_NEUTRALIZE\":{},\"EXT_DISPLAY_SCREEN_OFF\":{},\"RES_OVERRIDE_ENABLED\":{},\"RES_OVERRIDE_SCOPE\":\"{}\",\"RES_OVERRIDE_PRESET\":\"{}\",\"RES_OVERRIDE_DENSITY\":\"{}\",\"FREEZER_ENABLED\":{},\"THERMAL_ALERT_ENABLED\":{},\"THERMAL_ALERT_BATT_C\":{},\"THERMAL_ALERT_CPU_C\":{},\"THERMAL_ALERT_ACTION\":\"{}\",\"BYPASS_CHARGING\":{},\"BYPASS_MIN_PCT\":{},\"THERMAL_WARN_BATT\":{},\"THERMAL_HOT_BATT\":{},\"THERMAL_CRIT_BATT\":{},\"THERMAL_WARN_CPU\":{},\"THERMAL_HOT_CPU\":{},\"THERMAL_CRIT_CPU\":{},\"NET_OPT_ENABLED\":{},\"NET_WIFI_LOW_LATENCY\":{},\"NET_PING_HOST\":\"{}\",\"KEEP_BACKUPS_ON_UNINSTALL\":{}}}",
+        "{{\"AUTO_OPTIMIZE\":{},\"SAFE_MODE\":{},\"SPOOF_ENABLED\":{},\"PLAY_INTEGRITY_SHIELD\":{},\"SPOOF_EXCLUDE_SETTINGS\":{},\"GLOBAL_SPOOF_PROFILE\":\"{}\",\"SPOOF_CHIPSET_ENABLED\":{},\"SPOOF_CHIPSET_PRESET\":\"{}\",\"SPOOF_RAM_ENABLED\":{},\"SPOOF_RAM_GB\":\"{}\",\"DEFAULT_MODE\":\"{}\",\"FPS_ENGINE_ENABLED\":{},\"DISPLAY_AUTO_HZ\":{},\"TOUCH_OPT_ENABLED\":{},\"RAM_OPT_ENABLED\":{},\"THERMAL_GUARD_ENABLED\":{},\"THERMAL_UNLOCK\":{},\"SUSTAINED_SWEET_SPOT\":{},\"MAX_CLOCK_LOCK\":{},\"SOFT_THERMAL_STEP\":{},\"GOS_NEUTRALIZE\":{},\"EXT_DISPLAY_SCREEN_OFF\":{},\"RES_OVERRIDE_ENABLED\":{},\"RES_OVERRIDE_SCOPE\":\"{}\",\"RES_OVERRIDE_PRESET\":\"{}\",\"RES_OVERRIDE_DENSITY\":\"{}\",\"FREEZER_ENABLED\":{},\"THERMAL_ALERT_ENABLED\":{},\"THERMAL_ALERT_BATT_C\":{},\"THERMAL_ALERT_CPU_C\":{},\"THERMAL_ALERT_ACTION\":\"{}\",\"BYPASS_CHARGING\":{},\"BYPASS_MIN_PCT\":{},\"THERMAL_WARN_BATT\":{},\"THERMAL_HOT_BATT\":{},\"THERMAL_CRIT_BATT\":{},\"THERMAL_WARN_CPU\":{},\"THERMAL_HOT_CPU\":{},\"THERMAL_CRIT_CPU\":{},\"NET_OPT_ENABLED\":{},\"NET_WIFI_LOW_LATENCY\":{},\"NET_PING_HOST\":\"{}\",\"KEEP_BACKUPS_ON_UNINSTALL\":{}}}",
         cfg_int(&cfg, "AUTO_OPTIMIZE", 1),
         cfg_int(&cfg, "SAFE_MODE", 0),
         cfg_int(&cfg, "SPOOF_ENABLED", 1),
         cfg_int(&cfg, "PLAY_INTEGRITY_SHIELD", 1),
         cfg_int(&cfg, "SPOOF_EXCLUDE_SETTINGS", 1),
         json_escape(cfg.get("GLOBAL_SPOOF_PROFILE").map(|s| s.as_str()).unwrap_or("realme_14_5g")),
+        cfg_int(&cfg, "SPOOF_CHIPSET_ENABLED", 1),
+        json_escape(cfg.get("SPOOF_CHIPSET_PRESET").map(|s| s.as_str()).unwrap_or("auto")),
+        cfg_int(&cfg, "SPOOF_RAM_ENABLED", 1),
+        json_escape(cfg.get("SPOOF_RAM_GB").map(|s| s.as_str()).unwrap_or("auto")),
         json_escape(cfg.get("DEFAULT_MODE").map(|s| s.as_str()).unwrap_or("high_performance")),
         cfg_int(&cfg, "FPS_ENGINE_ENABLED", 1),
         cfg_int(&cfg, "DISPLAY_AUTO_HZ", 1),
@@ -1616,6 +1624,9 @@ fn score_profile(
     } else if p_gpu == gpu_vendor {
         score += 50;
         reason = format!("Exact GPU match ({p_gpu})");
+    } else if p_gpu == "apple" {
+        score -= 40;
+        reason = format!("GPU_MISMATCH (real={gpu_vendor} vs profile=apple)");
     } else if gpu_vendor == "xclipse" {
         if p_gpu == "adreno" && !pref_adreno.is_empty() && pid == pref_adreno {
             score += 30;
@@ -1661,7 +1672,7 @@ fn score_profile(
     }
     score = score.clamp(0, 100);
 
-    let compat = if p_gpu != gpu_vendor && gpu_vendor != "unknown" && gpu_vendor != "xclipse" {
+    let compat = if p_gpu != gpu_vendor && gpu_vendor != "unknown" && (gpu_vendor != "xclipse" || p_gpu == "apple") {
         "GPU_MISMATCH"
     } else if score >= 70 {
         "OPTIMAL"
@@ -1699,9 +1710,14 @@ fn cmd_profiles_list(moddir: &str, datadir: &str, pkg: &str) {
     }
 
     let mut items = Vec::new();
-    for (is_cust, path) in [
-        (true, format!("{datadir}/profiles/custom_profiles.tsv")),
-        (false, format!("{moddir}/data/devices.tsv")),
+    let mut seen_ids = HashSet::new();
+    let mut catalog_cnt: usize = 0;
+    let mut extended_cnt: usize = 0;
+    for (is_cust, src_tag, path) in [
+        (true, "custom", format!("{datadir}/profiles/custom_profiles.tsv")),
+        (false, "catalog", format!("{datadir}/profiles/device_catalog.tsv")),
+        (false, "builtin", format!("{moddir}/data/devices.tsv")),
+        (false, "extended", format!("{moddir}/data/devices_extended.tsv")),
     ] {
         let Ok(txt) = fs::read_to_string(&path) else {
             continue;
@@ -1712,8 +1728,13 @@ fn cmd_profiles_list(moddir: &str, datadir: &str, pkg: &str) {
                 continue;
             }
             let f: Vec<&str> = line.split('\t').collect();
-            if f.len() < 15 {
+            if f.len() < 15 || !seen_ids.insert(f[0].to_string()) {
                 continue;
+            }
+            if src_tag == "catalog" {
+                catalog_cnt += 1;
+            } else if src_tag == "extended" {
+                extended_cnt += 1;
             }
             let tier = f[5].parse::<i64>().unwrap_or(2);
             let hz = f[6].parse::<i64>().unwrap_or(120);
@@ -1722,21 +1743,24 @@ fn cmd_profiles_list(moddir: &str, datadir: &str, pkg: &str) {
             let (sc, comp, rsn) = score_profile(f[0], f[4], tier, hz, gpu_vendor, hw_tier, max_hz, &pref_adreno, &pref_mali);
 
             items.push(format!(
-                "{{\"id\":\"{}\",\"label\":\"{}\",\"category\":\"{}\",\"soc_family\":\"{}\",\"gpu_family\":\"{}\",\"tier\":{},\"max_hz\":{},\"ram_gb\":{},\"brand\":\"{}\",\"manufacturer\":\"{}\",\"model\":\"{}\",\"device\":\"{}\",\"product\":\"{}\",\"fingerprint\":\"{}\",\"notes\":\"{}\",\"custom\":{},\"compat_score\":{},\"compat_level\":\"{}\",\"compat_reason\":\"{}\"}}",
+                "{{\"id\":\"{}\",\"label\":\"{}\",\"category\":\"{}\",\"soc_family\":\"{}\",\"gpu_family\":\"{}\",\"tier\":{},\"max_hz\":{},\"ram_gb\":{},\"brand\":\"{}\",\"manufacturer\":\"{}\",\"model\":\"{}\",\"device\":\"{}\",\"product\":\"{}\",\"fingerprint\":\"{}\",\"notes\":\"{}\",\"custom\":{},\"source\":\"{}\",\"compat_score\":{},\"compat_level\":\"{}\",\"compat_reason\":\"{}\"}}",
                 json_escape(f[0]), json_escape(f[1]), json_escape(f[2]),
                 json_escape(f[3]), json_escape(f[4]), tier, hz, ram,
                 json_escape(f[8]), json_escape(f[9]), json_escape(f[10]),
                 json_escape(f[11]), json_escape(f[12]), json_escape(fp),
-                json_escape(f[14]), is_cust, sc, json_escape(comp), json_escape(&rsn)
+                json_escape(f[14]), is_cust, src_tag, sc, json_escape(comp), json_escape(&rsn)
             ));
         }
     }
 
     println!(
-        "{{\"gpu_vendor\":\"{}\",\"hw_tier\":{},\"profiles\":[{}]}}",
+        "{{\"gpu_vendor\":\"{}\",\"hw_tier\":{},\"profiles\":[{}],\"total_count\":{},\"catalog_count\":{},\"extended_count\":{}}}",
         json_escape(gpu_vendor),
         hw_tier,
-        items.join(",")
+        items.join(","),
+        items.len(),
+        catalog_cnt,
+        extended_cnt
     );
 }
 
@@ -1916,6 +1940,19 @@ fn cmd_status(moddir: &str, datadir: &str, sys_root: &str, proc_root: &str) {
     let cur_prop_model = get_prop("ro.product.model");
     let cur_prop_mkt = get_prop("ro.product.marketname");
 
+    let game_hw_env = parse_env_file(&format!("{datadir}/state/game_hw_spoof.env"));
+    let gw_active = game_hw_env.get("GAME_HW_ACTIVE").map(|s| s == "1").unwrap_or(false);
+    let sp_chipset_en = cfg_bool(&cfg, "SPOOF_CHIPSET_ENABLED");
+    let sp_chipset_preset = cfg.get("SPOOF_CHIPSET_PRESET").map(|s| s.as_str()).unwrap_or("auto");
+    let gw_ch_on = gw_active && game_hw_env.get("CHIPSET_ENABLED").map(|s| s == "1").unwrap_or(false);
+    let gw_cid = if gw_ch_on { game_hw_env.get("CHIPSET_PRESET").map(|s| s.as_str()).unwrap_or("") } else { "" };
+    let gw_clbl = if gw_ch_on { game_hw_env.get("CHIPSET_LABEL").map(|s| s.as_str()).unwrap_or("") } else { "" };
+    let gw_soc = if gw_ch_on { game_hw_env.get("SOC_MODEL").map(|s| s.as_str()).unwrap_or("") } else { "" };
+    let sp_ram_en = cfg_bool(&cfg, "SPOOF_RAM_ENABLED");
+    let sp_ram_gb_cfg = cfg.get("SPOOF_RAM_GB").map(|s| s.as_str()).unwrap_or("auto");
+    let gw_ram_on = gw_active && game_hw_env.get("RAM_ENABLED").map(|s| s == "1").unwrap_or(false);
+    let gw_ram_gb = if gw_ram_on { game_hw_env.get("RAM_GB").and_then(|s| s.parse::<u64>().ok()).unwrap_or(0) } else { 0 };
+
     let fps_json = if !act_pkg.is_empty() {
         fps_analysis_inline(datadir, moddir, act_pkg, act_fps, therm_stage, sp_active, &hw)
     } else {
@@ -1942,7 +1979,7 @@ fn cmd_status(moddir: &str, datadir: &str, sys_root: &str, proc_root: &str) {
     let exynos_b = real_get["SOC_VENDOR"] == "exynos";
 
     println!(
-        "{{\"module_version\":\"v1.0.0\",\"safe_mode\":{},\"auto_optimize\":{},\"thermal_unlock\":{},\"sustained_sweet_spot\":{},\"max_clock_lock\":{},\"soft_thermal_step\":{},\"gos_neutralize\":{},\"daemon\":{{\"running\":{},\"pid\":{}}},\"ext_display\":{{\"screen_off_enabled\":{},\"connected\":{},\"internal_screen_off\":{},\"external_name\":\"{}\"}},\"res_override\":{{\"enabled\":{},\"scope\":\"{}\",\"preset\":\"{}\",\"density\":\"{}\",\"active\":{},\"current_res\":\"{}\",\"current_density\":\"{}\",\"source\":\"{}\"}},\"freezer\":{{\"enabled\":{},\"supported\":{},\"frozen_count\":{},\"target_count\":{}}},\"power\":{},\"real_device\":{{\"brand\":\"{}\",\"manufacturer\":\"{}\",\"model\":\"{}\",\"device\":\"{}\",\"product\":\"{}\",\"soc\":\"{}\",\"gpu\":\"{}\",\"gpu_vendor\":\"{}\",\"tier\":{},\"api\":{},\"exynos\":{}}},\"spoof\":{{\"active\":{},\"enabled\":{},\"play_integrity_shield\":{},\"play_integrity_shield_active\":{},\"exclude_settings\":{},\"denylist_count\":{},\"global_profile\":\"{}\",\"system_prop_active\":{},\"profile_id\":\"{}\",\"label\":\"{}\",\"brand\":\"{}\",\"model\":\"{}\",\"device\":\"{}\",\"current_prop_model\":\"{}\",\"current_prop_marketname\":\"{}\"}},\"session\":{{\"active\":{},\"package\":\"{}\",\"name\":\"{}\",\"mode\":\"{}\",\"target_fps\":{}}},\"cpu_gpu\":{},\"ram\":{{\"total_mb\":{},\"avail_mb\":{},\"used_mb\":{},\"used_pct\":{},\"psi_some\":\"{}\",\"psi_full\":\"{}\",\"pressure\":\"{}\"}},\"thermal\":{{\"battery_c\":{},\"cpu_c\":{},\"gpu_c\":{},\"stage\":\"{}\",\"thermal_fps_cap\":{},\"soft_step_tier\":{},\"alert_enabled\":{},\"alert\":{},\"alert_msg\":\"{}\"}},\"display\":{{\"current_hz\":{},\"max_hz\":{},\"supported_hz\":\"{}\"}},\"fps\":{{\"live\":{},\"low1\":{},\"source\":\"{}\",\"analysis\":{}}},\"network\":{{\"transport\":\"{}\"}},\"capabilities\":{{\"has_resetprop\":{},\"has_zygisk\":{},\"has_cmd_game\":{},\"has_uclamp\":{},\"rust_core\":{},\"touch_node\":\"{}\"}}}}",
+        "{{\"module_version\":\"v1.0.0\",\"safe_mode\":{},\"auto_optimize\":{},\"thermal_unlock\":{},\"sustained_sweet_spot\":{},\"max_clock_lock\":{},\"soft_thermal_step\":{},\"gos_neutralize\":{},\"daemon\":{{\"running\":{},\"pid\":{}}},\"ext_display\":{{\"screen_off_enabled\":{},\"connected\":{},\"internal_screen_off\":{},\"external_name\":\"{}\"}},\"res_override\":{{\"enabled\":{},\"scope\":\"{}\",\"preset\":\"{}\",\"density\":\"{}\",\"active\":{},\"current_res\":\"{}\",\"current_density\":\"{}\",\"source\":\"{}\"}},\"freezer\":{{\"enabled\":{},\"supported\":{},\"frozen_count\":{},\"target_count\":{}}},\"power\":{},\"real_device\":{{\"brand\":\"{}\",\"manufacturer\":\"{}\",\"model\":\"{}\",\"device\":\"{}\",\"product\":\"{}\",\"soc\":\"{}\",\"gpu\":\"{}\",\"gpu_vendor\":\"{}\",\"tier\":{},\"api\":{},\"exynos\":{}}},\"spoof\":{{\"active\":{},\"enabled\":{},\"play_integrity_shield\":{},\"play_integrity_shield_active\":{},\"exclude_settings\":{},\"denylist_count\":{},\"global_profile\":\"{}\",\"system_prop_active\":{},\"profile_id\":\"{}\",\"label\":\"{}\",\"brand\":\"{}\",\"model\":\"{}\",\"device\":\"{}\",\"current_prop_model\":\"{}\",\"current_prop_marketname\":\"{}\",\"chipset_enabled\":{},\"chipset_preset\":\"{}\",\"resolved_chipset_id\":\"{}\",\"resolved_chipset_label\":\"{}\",\"resolved_soc_model\":\"{}\",\"ram_spoof_enabled\":{},\"ram_spoof_gb\":\"{}\",\"resolved_ram_gb\":{}}},\"session\":{{\"active\":{},\"package\":\"{}\",\"name\":\"{}\",\"mode\":\"{}\",\"target_fps\":{}}},\"cpu_gpu\":{},\"ram\":{{\"total_mb\":{},\"avail_mb\":{},\"used_mb\":{},\"used_pct\":{},\"psi_some\":\"{}\",\"psi_full\":\"{}\",\"pressure\":\"{}\"}},\"thermal\":{{\"battery_c\":{},\"cpu_c\":{},\"gpu_c\":{},\"stage\":\"{}\",\"thermal_fps_cap\":{},\"soft_step_tier\":{},\"alert_enabled\":{},\"alert\":{},\"alert_msg\":\"{}\"}},\"display\":{{\"current_hz\":{},\"max_hz\":{},\"supported_hz\":\"{}\"}},\"fps\":{{\"live\":{},\"low1\":{},\"source\":\"{}\",\"analysis\":{}}},\"network\":{{\"transport\":\"{}\"}},\"capabilities\":{{\"has_resetprop\":{},\"has_zygisk\":{},\"has_cmd_game\":{},\"has_uclamp\":{},\"rust_core\":{},\"touch_node\":\"{}\"}}}}",
         cfg_bool(&cfg, "SAFE_MODE"),
         cfg_bool(&cfg, "AUTO_OPTIMIZE"),
         cfg_bool(&cfg, "THERMAL_UNLOCK"),
@@ -1965,6 +2002,9 @@ fn cmd_status(moddir: &str, datadir: &str, sys_root: &str, proc_root: &str) {
         json_escape(sp_id), json_escape(sp_label), json_escape(sp_brand),
         json_escape(sp_model), json_escape(sp_device),
         json_escape(&cur_prop_model), json_escape(&cur_prop_mkt),
+        sp_chipset_en, json_escape(sp_chipset_preset),
+        json_escape(gw_cid), json_escape(gw_clbl), json_escape(gw_soc),
+        sp_ram_en, json_escape(sp_ram_gb_cfg), gw_ram_gb,
         sess_active, json_escape(act_pkg), json_escape(act_name), json_escape(act_mode), act_fps,
         cpu_gpu_json,
         ram.total_mb, ram.avail_mb, ram.used_mb, ram.used_pct, json_escape(&ram.psi_some), json_escape(&ram.psi_full), ram.pressure,
@@ -2163,6 +2203,8 @@ fn cmd_pi_diag(datadir: &str) {
 
     let mut procs = Vec::new();
     let mut seen = HashSet::new();
+    let mut gw_procs = Vec::new();
+    let mut seen_gw = HashSet::new();
     let mut logs = Vec::new();
     let mut jni_active = false;
     if let Ok(out) = Command::new("logcat").args(["-d", "-s", "KGX_PIShield"]).output() {
@@ -2181,6 +2223,12 @@ fn cmd_pi_diag(datadir: &str) {
                 if rest.contains("jni=1") || rest.contains("jni=2") {
                     jni_active = true;
                 }
+            } else if let Some(idx) = line.find("GameHW active in ") {
+                let rest = &line[idx + 17..];
+                let proc_name = rest.split(" (").next().unwrap_or("").trim();
+                if !proc_name.is_empty() && seen_gw.insert(proc_name.to_string()) {
+                    gw_procs.push(proc_name.to_string());
+                }
             }
             logs.push(line.to_string());
             if logs.len() > 8 {
@@ -2190,9 +2238,10 @@ fn cmd_pi_diag(datadir: &str) {
     }
 
     let p_json: Vec<String> = procs.iter().map(|s| format!("\"{}\"", json_escape(s))).collect();
+    let gw_json: Vec<String> = gw_procs.iter().map(|s| format!("\"{}\"", json_escape(s))).collect();
     let l_json: Vec<String> = logs.iter().map(|s| format!("\"{}\"", json_escape(s))).collect();
     println!(
-        "{{\"ok\":true,\"zygisk_active\":{},\"module_loaded\":{},\"socket_ok\":{},\"rezygisk_desc\":\"{}\",\"fingerprint_stock\":{},\"jni_active\":{},\"shielded_count\":{},\"shielded_procs\":[{}],\"recent_logs\":[{}]}}",
+        "{{\"ok\":true,\"zygisk_active\":{},\"module_loaded\":{},\"socket_ok\":{},\"rezygisk_desc\":\"{}\",\"fingerprint_stock\":{},\"jni_active\":{},\"shielded_count\":{},\"shielded_procs\":[{}],\"game_hw_count\":{},\"game_hw_procs\":[{}],\"recent_logs\":[{}]}}",
         zygisk_active,
         module_loaded,
         socket_ok,
@@ -2201,6 +2250,8 @@ fn cmd_pi_diag(datadir: &str) {
         jni_active,
         procs.len(),
         p_json.join(","),
+        gw_procs.len(),
+        gw_json.join(","),
         l_json.join(",")
     );
 }

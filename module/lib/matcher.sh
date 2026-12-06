@@ -2,19 +2,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # KSU Ultimate Gaming X - Hardware-Aware Device Profile & Game Matcher (Low-Fork POSIX)
 
-# Output: 15-field TSV row for profile_id (custom profiles take precedence over built-in)
+# Output: 15-field TSV row for profile_id (priority: custom -> catalog -> builtin -> extended)
 matcher_get_device_row() {
     local pid="$1"
-    local row=""
-    if [ -f "$KGX_DATA_DIR/profiles/custom_profiles.tsv" ]; then
-        row="$(awk -F '\t' -v id="$pid" '!/^#/ && NF>=14 && $1==id {print; exit}' "$KGX_DATA_DIR/profiles/custom_profiles.tsv")"
-    fi
-    if [ -z "$row" ] && [ -f "$KGX_MODDIR/data/devices.tsv" ]; then
-        row="$(awk -F '\t' -v id="$pid" '!/^#/ && NF>=14 && $1==id {print; exit}' "$KGX_MODDIR/data/devices.tsv")"
-    fi
-    [ -n "$row" ] || return 1
-    printf '%s\n' "$row"
-    return 0
+    local row="" src
+    for src in \
+        "$KGX_DATA_DIR/profiles/custom_profiles.tsv" \
+        "$KGX_DATA_DIR/profiles/device_catalog.tsv" \
+        "$KGX_MODDIR/data/devices.tsv" \
+        "$KGX_MODDIR/data/devices_extended.tsv"; do
+        [ -f "$src" ] || continue
+        row="$(awk -F '\t' -v id="$pid" '!/^[ \t]*#/ && NF>=14 && $1==id {print; exit}' "$src")"
+        if [ -n "$row" ]; then
+            printf '%s\n' "$row"
+            return 0
+        fi
+    done
+    return 1
 }
 
 matcher_get_builtin_game_row() {
@@ -108,6 +112,9 @@ matcher_score_fields() {
     elif [ "$p_gpu" = "$GPU_VENDOR" ]; then
         score=$((score + 50))
         reason="Exact GPU match ($p_gpu)"
+    elif [ "$p_gpu" = "apple" ]; then
+        score=$((score - 40))
+        reason="GPU_MISMATCH (real=$GPU_VENDOR vs profile=apple)"
     elif [ "$GPU_VENDOR" = "xclipse" ]; then
         if [ "$p_gpu" = "adreno" ] && [ -n "$pref_adreno" ] && [ "$pid" = "$pref_adreno" ]; then
             score=$((score + 30))
@@ -162,7 +169,7 @@ matcher_score_fields() {
     [ "$score" -lt 0 ] && score=0
     [ "$score" -gt 100 ] && score=100
 
-    if [ "$p_gpu" != "${GPU_VENDOR:-unknown}" ] && [ "${GPU_VENDOR:-unknown}" != "unknown" ] && [ "${GPU_VENDOR:-unknown}" != "xclipse" ]; then
+    if [ "$p_gpu" != "${GPU_VENDOR:-unknown}" ] && [ "${GPU_VENDOR:-unknown}" != "unknown" ] && { [ "${GPU_VENDOR:-unknown}" != "xclipse" ] || [ "$p_gpu" = "apple" ]; }; then
         MATCH_COMPAT="GPU_MISMATCH"
     elif [ "$score" -ge 70 ]; then
         MATCH_COMPAT="OPTIMAL"
@@ -222,12 +229,21 @@ EOF
         fi
     fi
 
-    for src in "$KGX_DATA_DIR/profiles/custom_profiles.tsv" "$KGX_MODDIR/data/devices.tsv"; do
+    local seen_ids="|"
+    for src in \
+        "$KGX_DATA_DIR/profiles/custom_profiles.tsv" \
+        "$KGX_DATA_DIR/profiles/device_catalog.tsv" \
+        "$KGX_MODDIR/data/devices.tsv" \
+        "$KGX_MODDIR/data/devices_extended.tsv"; do
         [ -f "$src" ] || continue
         while IFS='	' read -r pid _s _s _s p_gpu p_tier p_hz _s || [ -n "$pid" ]; do
             case "$pid" in
                 ''|\#*) continue ;;
             esac
+            case "$seen_ids" in
+                *"|$pid|"*) continue ;;
+            esac
+            seen_ids="${seen_ids}${pid}|"
             matcher_score_fields "$pid" "$p_gpu" "$p_tier" "$p_hz" "$pref_adreno" "$pref_mali"
             if [ "$MATCH_SCORE" -gt "$best_score" ] 2>/dev/null; then
                 best_score="$MATCH_SCORE"

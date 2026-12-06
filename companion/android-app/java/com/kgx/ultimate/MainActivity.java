@@ -94,6 +94,9 @@ public final class MainActivity extends Activity {
     private boolean gameOnlyInstalled = true;
     private String profileQuery = "";
     private String profileCat = "all";
+    private int profileVisibleLimit = 60;
+    private long catalogCount = 0;
+    private long extendedCount = 0;
     private String touchOut = "";
     private String pingOut = "";
     private boolean suppressSwitch = false;
@@ -375,6 +378,8 @@ public final class MainActivity extends Activity {
         runBg(() -> {
             Map<String, Object> pr = JsonLite.asMap(RustBridge.call("profiles", "list"));
             profilesData = toMapList(JsonLite.asList(pr.get("profiles")));
+            catalogCount = JsonLite.num(pr, "catalog_count", 0);
+            extendedCount = JsonLite.num(pr, "extended_count", 0);
             conflictData = JsonLite.asMap(RustBridge.call("profiles", "conflicts"));
             piDiagData = JsonLite.asMap(RustBridge.call("spoof", "diag"));
             spoofDenylistData = JsonLite.asMap(RustBridge.call("spoof", "denylist"));
@@ -1463,6 +1468,13 @@ public final class MainActivity extends Activity {
                 for (Object o : procs) ps.add(String.valueOf(o));
                 hero.addView(M3Views.kvRow(this, theme, "Tiến trình đã bọc", String.join(", ", ps), true));
             }
+            long gwCnt = JsonLite.num(piDiagData, "game_hw_count", 0);
+            if (gwCnt > 0) {
+                List<Object> gwProcs = JsonLite.asList(piDiagData.get("game_hw_procs"));
+                List<String> gws = new ArrayList<>();
+                for (Object o : gwProcs) gws.add(String.valueOf(o));
+                hero.addView(M3Views.kvRow(this, theme, "GameHW đang tiêm (" + gwCnt + ")", String.join(", ", gws), true));
+            }
         }
 
         LinearLayout hBtns1 = rowButtons();
@@ -1482,8 +1494,95 @@ public final class MainActivity extends Activity {
             v -> runAction("spoof", "restore")));
         addGap(hBtns2, M3Views.button(this, theme, "+ Tạo Profile", theme.surface4, theme.onSurface, true,
             v -> showCreateProfileDialog()));
+        addGap(hBtns2, M3Views.button(this, theme, "Nhập File List", theme.secondaryContainer, theme.onSecondaryContainer, true,
+            v -> showImportCatalogDialog()));
         hero.addView(hBtns2);
         contentContainer.addView(hero);
+
+        Map<String, Object> spStatus = statusData != null ? JsonLite.asMap(statusData.get("spoof")) : new java.util.LinkedHashMap<>();
+        boolean chEn = JsonLite.bool(engineData, "SPOOF_CHIPSET_ENABLED", JsonLite.bool(spStatus, "chipset_enabled", true));
+        String chPreset = JsonLite.str(engineData, "SPOOF_CHIPSET_PRESET", JsonLite.str(spStatus, "chipset_preset", "auto"));
+        boolean ramEn = JsonLite.bool(engineData, "SPOOF_RAM_ENABLED", JsonLite.bool(spStatus, "ram_spoof_enabled", true));
+        String ramGbCfg = JsonLite.str(engineData, "SPOOF_RAM_GB", JsonLite.str(spStatus, "ram_spoof_gb", "auto"));
+        String resChLbl = JsonLite.str(spStatus, "resolved_chipset_label", "");
+        String resSoc = JsonLite.str(spStatus, "resolved_soc_model", "");
+        long resRam = JsonLite.num(spStatus, "resolved_ram_gb", 0);
+
+        String pillText;
+        if (chEn && ramEn) {
+            pillText = (resSoc.isEmpty() ? "Auto" : resSoc) + " • " + (resRam > 0 ? (resRam + "GB") : "RAM");
+        } else if (chEn) {
+            pillText = resSoc.isEmpty() ? "SoC ON" : resSoc;
+        } else if (ramEn) {
+            pillText = resRam > 0 ? (resRam + "GB RAM") : "RAM ON";
+        } else {
+            pillText = "Tắt";
+        }
+
+        LinearLayout hwCard = M3Views.card(this, theme, false);
+        hwCard.addView(M3Views.cardHeader(this, theme, "Chipset (SoC) & RAM Spoof (Riêng cho Game)",
+            "Chỉ tiêm trong tiến trình game qua Zygisk • Không ảnh hưởng HAL, SystemUI hay Play Integrity",
+            M3Views.pill(this, pillText,
+                (chEn || ramEn) ? theme.okContainer : theme.surface4,
+                (chEn || ramEn) ? theme.ok : theme.onSurfaceVar)));
+        hwCard.addView(M3Views.switchRow(this, theme, "Spoof Chipset / SoC cho game khó tính",
+            "Ghi đè Build.SOC_MODEL, ro.soc.*, ro.board.platform & /proc/cpuinfo chỉ bên trong tiến trình game",
+            chEn,
+            on -> runAction("engine", "set", "SPOOF_CHIPSET_ENABLED", on ? "1" : "0")));
+
+        hwCard.addView(M3Views.subtitle(this, theme, "Chọn Chipset / SoC mục tiêu:"));
+        HorizontalScrollView socHsv = new HorizontalScrollView(this);
+        socHsv.setHorizontalScrollBarEnabled(false);
+        LinearLayout socRow = rowButtons();
+        String[][] socOpts = {
+            {"auto", "Auto"},
+            {"sm8850", "8 Elite Gen 5"},
+            {"sm8750", "8 Elite"},
+            {"sm8650", "8 Gen 3"},
+            {"sm8550", "8 Gen 2"},
+            {"mt6991", "Dimensity 9400"},
+            {"mt6989", "Dimensity 9300+"},
+            {"s5e9945", "Exynos 2400"}
+        };
+        for (String[] opt : socOpts) {
+            final String cid = opt[0];
+            boolean sel = cid.equals(chPreset);
+            addGap(socRow, M3Views.button(this, theme, opt[1],
+                sel ? theme.primary : theme.surface4, sel ? theme.onPrimary : theme.onSurface, true,
+                v -> runAction("engine", "set", "SPOOF_CHIPSET_PRESET", cid)));
+        }
+        socHsv.addView(socRow);
+        hwCard.addView(socHsv);
+
+        hwCard.addView(M3Views.switchRow(this, theme, "Spoof dung lượng RAM cho game",
+            "Nâng RAM báo cáo qua sysconf, sysinfo, Process.getTotalMemory & /proc/meminfo (chỉ trong game)",
+            ramEn,
+            on -> runAction("engine", "set", "SPOOF_RAM_ENABLED", on ? "1" : "0")));
+
+        hwCard.addView(M3Views.subtitle(this, theme, "Dung lượng RAM mục tiêu:"));
+        LinearLayout ramRow = rowButtons();
+        String[][] ramOpts = {
+            {"auto", "Auto"},
+            {"8", "8 GB"},
+            {"12", "12 GB"},
+            {"16", "16 GB"},
+            {"24", "24 GB"}
+        };
+        for (String[] ro : ramOpts) {
+            final String rval = ro[0];
+            boolean sel = rval.equals(ramGbCfg);
+            addGap(ramRow, M3Views.button(this, theme, ro[1],
+                sel ? theme.primary : theme.surface4, sel ? theme.onPrimary : theme.onSurface, true,
+                v -> runAction("engine", "set", "SPOOF_RAM_GB", rval)));
+        }
+        hwCard.addView(ramRow);
+
+        String resolvedSummary = (chEn && !resSoc.isEmpty() ? (resChLbl + " (" + resSoc + ")") : (chEn ? "Auto" : "Tắt SoC"))
+            + " • " + (ramEn && resRam > 0 ? (resRam + " GB RAM") : (ramEn ? "Auto RAM" : "Tắt RAM"));
+        hwCard.addView(M3Views.kvRow(this, theme, "Cấu hình GameHW đang hiệu lực", resolvedSummary, true));
+        hwCard.addView(M3Views.subtitle(this, theme,
+            "Lưu ý an toàn: Không giả mạo GL_RENDERER khác hãng GPU (tránh văng game). Khởi động lại game sau khi đổi; game ngoài DB có thể thêm ở tab Game (+ Thêm App)."));
+        contentContainer.addView(hwCard);
 
         boolean exSettings = JsonLite.bool(engineData, "SPOOF_EXCLUDE_SETTINGS",
             JsonLite.bool(spoofDenylistData, "exclude_settings", true));
@@ -1536,16 +1635,20 @@ public final class MainActivity extends Activity {
         LinearLayout profilesBox = new LinearLayout(this);
         profilesBox.setOrientation(LinearLayout.VERTICAL);
 
-        EditText pSearch = styledInput("Tìm tên máy / model (vd: S26, RedMagic, ROG 9, RMX5070)...", profileQuery);
+        EditText pSearch = styledInput("Tìm tên máy / model / hãng 2017–2026 (vd: iPhone 16, S26, Mi 15, ROG)...", profileQuery);
         pSearch.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
             public void afterTextChanged(Editable s) {
                 profileQuery = s.toString();
+                profileVisibleLimit = 60;
                 fillProfilesList(profilesBox, activeId);
             }
         });
         filterCard.addView(pSearch);
+        filterCard.addView(M3Views.subtitle(this, theme,
+            "Tổng " + profilesData.size() + " dòng máy (Mở rộng: " + extendedCount + " • Đã nhập file: " + catalogCount
+                + ") — tìm nhanh theo tên, model, hãng, năm 2017–2026"));
 
         HorizontalScrollView hsv = new HorizontalScrollView(this);
         hsv.setHorizontalScrollBarEnabled(false);
@@ -1555,14 +1658,16 @@ public final class MainActivity extends Activity {
             {"flagship_new", "2025–2026 Mới"},
             {"gaming", "ROG / RedMagic"},
             {"xiaomi_flagship", "Xiaomi / Redmi"},
-            {"samsung_ultra", "Samsung Ultra"}
+            {"samsung_ultra", "Samsung"},
+            {"iphone", "iPhone / Apple"},
+            {"other_brands", "OnePlus / Pixel / Khác"}
         };
         for (String[] c : cats) {
             boolean act = c[0].equals(profileCat);
             addGap(chips, M3Views.button(this, theme, c[1],
                 act ? theme.secondaryContainer : theme.surface3,
                 act ? theme.onSecondaryContainer : theme.onSurfaceVar, true,
-                v -> { profileCat = c[0]; renderCurrentTab(); }));
+                v -> { profileCat = c[0]; profileVisibleLimit = 60; renderCurrentTab(); }));
         }
         hsv.addView(chips);
         filterCard.addView(hsv);
@@ -1571,30 +1676,68 @@ public final class MainActivity extends Activity {
         fillProfilesList(profilesBox, activeId);
     }
 
+    private boolean matchesProfileFilter(Map<String, Object> p, String q) {
+        String pid = JsonLite.str(p, "id", "");
+        String cat = JsonLite.str(p, "category", "");
+        String label = JsonLite.str(p, "label", "");
+        String model = JsonLite.str(p, "model", "");
+        String brand = JsonLite.str(p, "brand", "");
+        String soc = JsonLite.str(p, "soc_family", "");
+        String gpu = JsonLite.str(p, "gpu_family", "");
+        String notes = JsonLite.str(p, "notes", "");
+        boolean isCust = JsonLite.bool(p, "custom", false);
+
+        if ("flagship_new".equals(profileCat) && !NEW_FLAGSHIPS.contains(pid) && !notes.contains("2025") && !notes.contains("2026") && !isCust) return false;
+        if ("gaming".equals(profileCat) && !"rog_phone".equals(cat) && !"redmagic".equals(cat) && !"black_shark".equals(cat) && !"gaming".equals(cat)) return false;
+        if ("xiaomi_flagship".equals(profileCat) && !"xiaomi_flagship".equals(cat) && !"xiaomi".equalsIgnoreCase(brand) && !"redmi".equalsIgnoreCase(brand) && !"poco".equalsIgnoreCase(brand)) return false;
+        if ("samsung_ultra".equals(profileCat) && !"samsung_ultra".equals(cat) && !"samsung".equalsIgnoreCase(brand)) return false;
+        if ("iphone".equals(profileCat) && !"iphone".equals(cat) && !"apple".equals(gpu) && !"apple".equalsIgnoreCase(brand)) return false;
+        if ("other_brands".equals(profileCat)) {
+            if ("apple".equals(gpu) || "samsung".equalsIgnoreCase(brand) || "xiaomi".equalsIgnoreCase(brand)
+                || "redmi".equalsIgnoreCase(brand) || "poco".equalsIgnoreCase(brand)) {
+                return false;
+            }
+        }
+        if (!q.isEmpty() && !(label + " " + model + " " + brand + " " + pid + " " + soc + " " + notes).toLowerCase().contains(q)) {
+            return false;
+        }
+        return true;
+    }
+
     private void fillProfilesList(LinearLayout profilesBox, String activeId) {
         profilesBox.removeAllViews();
         String q = profileQuery.toLowerCase().trim();
+        List<Map<String, Object>> matched = new ArrayList<>();
+        Map<String, Object> activeMatch = null;
         for (Map<String, Object> p : profilesData) {
+            if (!matchesProfileFilter(p, q)) continue;
+            if (JsonLite.str(p, "id", "").equals(activeId)) {
+                activeMatch = p;
+            } else {
+                matched.add(p);
+            }
+        }
+        List<Map<String, Object>> ordered = new ArrayList<>();
+        if (activeMatch != null) ordered.add(activeMatch);
+        ordered.addAll(matched);
+
+        int renderCount = Math.min(ordered.size(), profileVisibleLimit);
+        for (int i = 0; i < renderCount; i++) {
+            Map<String, Object> p = ordered.get(i);
             String pid = JsonLite.str(p, "id", "");
-            String cat = JsonLite.str(p, "category", "");
             String label = JsonLite.str(p, "label", "");
             String model = JsonLite.str(p, "model", "");
             String brand = JsonLite.str(p, "brand", "");
+            String gpu = JsonLite.str(p, "gpu_family", "");
             boolean isCust = JsonLite.bool(p, "custom", false);
-
-            if ("flagship_new".equals(profileCat) && !NEW_FLAGSHIPS.contains(pid) && !isCust) continue;
-            if ("gaming".equals(profileCat) && !"rog_phone".equals(cat) && !"redmagic".equals(cat) && !"black_shark".equals(cat)) continue;
-            if ("xiaomi_flagship".equals(profileCat) && !"xiaomi_flagship".equals(cat)) continue;
-            if ("samsung_ultra".equals(profileCat) && !"samsung_ultra".equals(cat)) continue;
-            if (!q.isEmpty() && !(label + " " + model + " " + brand + " " + pid).toLowerCase().contains(q)) continue;
-
             boolean isSel = pid.equals(activeId);
+
             LinearLayout card = M3Views.card(this, theme, isSel);
             String compat = JsonLite.str(p, "compat_level", "OPTIMAL");
             long score = JsonLite.num(p, "compat_score", 80);
             card.addView(M3Views.cardHeader(this, theme,
                 label + (isSel ? " ✓" : ""),
-                JsonLite.str(p, "soc_family", "") + "/" + JsonLite.str(p, "gpu_family", "")
+                JsonLite.str(p, "soc_family", "") + "/" + gpu
                     + " • " + JsonLite.num(p, "max_hz", 120) + "Hz • " + JsonLite.num(p, "ram_gb", 12) + "GB",
                 M3Views.pill(this, compat + " " + score,
                     "OPTIMAL".equals(compat) ? theme.okContainer : theme.surface4,
@@ -1602,6 +1745,10 @@ public final class MainActivity extends Activity {
             card.addView(M3Views.kvRow(this, theme, "Brand / Model", brand + " / " + model, true));
             card.addView(M3Views.kvRow(this, theme, "Device / Product",
                 JsonLite.str(p, "device", "") + " / " + JsonLite.str(p, "product", ""), true));
+            if ("apple".equals(gpu)) {
+                card.addView(M3Views.subtitle(this, theme,
+                    "iPhone profile: đổi nhận diện Apple/iPhone; không mở được tính năng chỉ biên dịch trên iOS."));
+            }
 
             LinearLayout btnRow = rowButtons();
             addGap(btnRow, M3Views.button(this, theme,
@@ -1621,6 +1768,71 @@ public final class MainActivity extends Activity {
             card.addView(btnRow);
             profilesBox.addView(card);
         }
+
+        int remaining = ordered.size() - renderCount;
+        if (remaining > 0) {
+            LinearLayout moreCard = M3Views.card(this, theme, false);
+            LinearLayout moreRow = rowButtons();
+            addGap(moreRow, M3Views.button(this, theme,
+                "Hiển thị thêm (+60 / còn " + remaining + " máy)",
+                theme.primaryContainer, theme.onPrimaryContainer, true,
+                v -> {
+                    profileVisibleLimit += 60;
+                    fillProfilesList(profilesBox, activeId);
+                }));
+            moreCard.addView(moreRow);
+            profilesBox.addView(moreCard);
+        }
+    }
+
+    private void showImportCatalogDialog() {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setBackgroundColor(theme.surface3);
+        int p = M3Views.dp(this, 16);
+        body.setPadding(p, p, p, p);
+
+        body.addView(M3Views.kvRow(this, theme, "Danh sách hiện có",
+            profilesData.size() + " máy (Mở rộng: " + extendedCount + " • Đã nhập file: " + catalogCount + ")", false));
+        body.addView(M3Views.subtitle(this, theme,
+            "Hỗ trợ file .tsv (15 cột chuẩn KGX) hoặc .list gọn dạng:\nid|Tên máy|Brand|Model|Device[|Product|SoC|GPU|MaxHz|RAM_GB|Category]"));
+
+        EditText ePath = styledInput("Đường dẫn file list trên máy...", "/sdcard/Download/kgx_devices_2017_2026.tsv");
+        body.addView(ePath);
+
+        LinearLayout extraRow = rowButtons();
+        final AlertDialog[] dlgRef = new AlertDialog[1];
+        addGap(extraRow, M3Views.button(this, theme, "Xóa danh sách mở rộng đã nhập", theme.errorContainer, theme.error, true, v -> {
+            if (dlgRef[0] != null) dlgRef[0].dismiss();
+            runAction("profiles", "clear-catalog");
+        }));
+        body.addView(extraRow);
+
+        ScrollView sc = new ScrollView(this);
+        sc.addView(body);
+
+        dlgRef[0] = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Cập nhật Dòng Máy qua File List")
+            .setView(sc)
+            .setPositiveButton("Gộp / Cập nhật (Merge)", (d, w) -> {
+                String path = ePath.getText().toString().trim();
+                if (path.isEmpty()) {
+                    toast("Vui lòng nhập đường dẫn file!");
+                    return;
+                }
+                runAction("profiles", "import", path, "merge");
+            })
+            .setNeutralButton("Thay thế (Replace)", (d, w) -> {
+                String path = ePath.getText().toString().trim();
+                if (path.isEmpty()) {
+                    toast("Vui lòng nhập đường dẫn file!");
+                    return;
+                }
+                runAction("profiles", "import", path, "replace");
+            })
+            .setNegativeButton("Đóng", null)
+            .create();
+        dlgRef[0].show();
     }
 
     private void confirmSoftReboot() {
@@ -2240,6 +2452,9 @@ public final class MainActivity extends Activity {
                 }
                 if ("spoof".equals(args[0]) || (args.length >= 3 && "SPOOF_EXCLUDE_SETTINGS".equals(args[2]))) {
                     loadSpoofDenylistAsync();
+                }
+                if ("profiles".equals(args[0]) && currentTab == 2) {
+                    loadProfilesAsync();
                 }
                 if (("freezer".equals(args[0]) || (args.length >= 3 && "FREEZER_ENABLED".equals(args[2]))) && currentTab == 3) {
                     loadFreezerAsync();

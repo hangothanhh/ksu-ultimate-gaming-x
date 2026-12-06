@@ -25,3 +25,8 @@ module/bin/kgx-core
 module/zygisk/arm64-v8a.so
 module/data/kgx-display.dex
 companion/android-app/jniLibs/arm64-v8a/libkgx_rust.so
+
+# Local/external extended device lists (2017-2026 catalog incl. iPhone - never pushed to Git)
+local/
+module/data/devices_extended.tsv
+module/data/devices_extended.list

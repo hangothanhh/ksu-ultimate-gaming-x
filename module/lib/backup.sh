@@ -78,6 +78,9 @@ backup_restore() {
         return 1
     }
 
+    if [ -f "$KGX_MODDIR/.stock_identity_only" ]; then
+        kgx_set_config SPOOF_ENABLED 0 || { printf '{"ok":false,"error":"Could not enforce stock identity after restore"}\n'; return 1; }
+    fi
     kgx_load_config
     kgx_log "INFO" "backup" "Restored configuration & profiles from $name"
     printf '{"ok":true,"restored":"%s"}\n' "$(json_escape "$name")"

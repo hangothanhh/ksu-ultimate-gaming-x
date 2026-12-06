@@ -27,6 +27,10 @@ While active on Android, persistent module data (preserved across ZIP upgrades) 
 | `PLAY_INTEGRITY_SHIELD` | `1` | Zygisk restores stock props for GMS/Play Store/GSF/Wallet | Requires active ReZygisk/Zygisk Next |
 | `SPOOF_EXCLUDE_SETTINGS` | `1` | Keeps real device identity inside Android/Samsung/OEM Settings | Keeps About Phone accurate |
 | `GLOBAL_SPOOF_PROFILE` | `realme_14_5g` | Default spoof profile ID from `devices.tsv` or `custom_profiles.tsv` | Requires Zygisk or `resetprop` |
+| `SPOOF_CHIPSET_ENABLED` | `1` | Master toggle for **in-process game-only** Chipset (SoC) spoof via Zygisk (`MODE_GAME_HW`) | Strictly scoped to enabled game processes; never alters global HALs/drivers |
+| `SPOOF_CHIPSET_PRESET` | `auto` | Target SoC preset (`auto` follows `GLOBAL_SPOOF_PROFILE`, or ID from `chipsets.tsv` e.g. `sm8850`, `sm8750`, `mt6991`) | List presets via `kgxctl spoof chipsets` |
+| `SPOOF_RAM_ENABLED` | `1` | Master toggle for **in-process game-only** RAM spoof (`sysconf`, `sysinfo`, `Process.getTotalMemory`, `/proc/meminfo`) | Never alters `system_server` or downgrades below real physical RAM |
+| `SPOOF_RAM_GB` | `auto` | Reported RAM size in GB inside enabled game processes (`auto` uses active device profile's `ram_gb`, or `8`/`12`/`16`/`24`) | Restart game after changing |
 | `DEFAULT_MODE` | `high_performance` | Default performance mode (`balanced`, `high_performance`, `extreme_gaming`, `battery_gaming`) | Avoid `extreme_gaming` when device is already hot |
 | `FPS_ENGINE_ENABLED` | `1` | Enables GameManager pre-configuration (`cmd game` / `device_config game_overlay`) | Only writes while the game process is **not running** to prevent `killUid` |
 | `DISPLAY_AUTO_HZ` | `1` | Auto-manages `min/peak_refresh_rate` per game | Includes anti-60Hz guard & `120.1 -> 120.0` sanitizer |
