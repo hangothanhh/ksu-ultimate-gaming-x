@@ -219,7 +219,7 @@ ksu-ultimate-gaming-x/
 ├── CONTRIBUTING.md                    # Quy chuẩn đóng góp & chính sách chống AI slop
 ├── LICENSE                            # Giấy phép GNU GPL v3.0+ (GPL-3.0-or-later)
 ├── NOTICE                             # Ghi công bên thứ ba, toolchain & minh bạch AI
-├── AI_CONTRIBUTIONS.md                # Công bố minh bạch đóng góp của Google Antigravity
+├── AI_CONTRIBUTIONS.md                # Ghi nhận đóng góp của các công cụ AI
 ├── SECURITY.md                        # Chính sách bảo mật & ranh giới an toàn root
 ├── update.json                        # Feed kiểm tra cập nhật OTA của KernelSU Manager
 ├── .gitattributes                     # Chuẩn EOL LF cho text/script & quy tắc binary
@@ -286,6 +286,7 @@ python -u tests/verify_all.py
 - **Đóng góp (Credits / Contributions)**:
   - Maintainer chính: `hangothanhh` (thiết kế, kiểm chứng thực tế trên phần cứng thật và bảo trì dự án).
   - Hỗ trợ phát triển: **Google Antigravity** (hỗ trợ mã nguồn, kiểm thử và tài liệu — xem chi tiết tại **[AI_CONTRIBUTIONS.md](docs/vi/AI_CONTRIBUTIONS.md)**).
+  - [OpenAI Codex](https://github.com/codex) hỗ trợ tài liệu và đề xuất sửa lỗi khởi động, tương thích thiết bị. Xem [ghi nhận đóng góp](docs/vi/AI_CONTRIBUTIONS.md).
 - **Quy chuẩn PR & Quy tắc Ứng xử**: Xem **[CONTRIBUTING.md](docs/vi/CONTRIBUTING.md)** và **[CODE_OF_CONDUCT.md](docs/vi/CODE_OF_CONDUCT.md)** (chú ý quy tắc bắt buộc về minh bạch AI và chống *AI slop*).
 - **Chính sách bảo mật**: Xem **[SECURITY.md](docs/vi/SECURITY.md)**.
 - **Giấy phép**: Phát hành theo **[GNU General Public License v3.0 hoặc mới hơn (`GPL-3.0-or-later`)](LICENSE)** — Copyright (C) 2026 `hangothanhh`.

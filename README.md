@@ -221,7 +221,7 @@ ksu-ultimate-gaming-x/
 ├── CONTRIBUTING.md                    # Contributing rules & anti-AI-slop policy
 ├── LICENSE                            # GNU GPL v3.0 or later (GPL-3.0-or-later)
 ├── NOTICE                             # Third-party notices, toolchain licenses & AI transparency
-├── AI_CONTRIBUTIONS.md                # Google Antigravity contribution disclosure
+├── AI_CONTRIBUTIONS.md                # AI contribution disclosure
 ├── SECURITY.md                        # Security policy & root safety boundaries
 ├── update.json                        # KernelSU Manager OTA update feed
 ├── .gitattributes                     # Enforces LF for text/scripts & binary rules
@@ -288,6 +288,7 @@ python -u tests/verify_all.py
 - **Credits / Contributions**:
   - Lead Maintainer: `hangothanhh` (project ownership, real hardware testing, verification & releases).
   - Development Assistance: **Google Antigravity** (architecture, source implementation, automated test suite & documentation — see **[AI_CONTRIBUTIONS.md](AI_CONTRIBUTIONS.md)**).
+  - [OpenAI Codex](https://github.com/codex) assisted with documentation and the proposed boot and device compatibility fixes. See [AI contributions](AI_CONTRIBUTIONS.md).
 - **Contributing & Code of Conduct**: Read **[CONTRIBUTING.md](CONTRIBUTING.md)** and **[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)** (includes mandatory AI transparency and Anti-AI-Slop rules).
 - **Security Policy**: Read **[SECURITY.md](SECURITY.md)**.
 - **License**: Distributed under **[GNU General Public License v3.0 or later (`GPL-3.0-or-later`)](LICENSE)** — Copyright (C) 2026 `hangothanhh`.
