@@ -2,7 +2,7 @@
 
 > **Language**: **English** | [Tiếng Việt](docs/vi/AI_CONTRIBUTIONS.md)
 
-This document transparently discloses the role of **Google Antigravity** (AI coding assistant) in **KSU Ultimate Gaming X**, separating human maintainer ownership, technical assistance scope, hardware verification coverage, and legal attribution boundaries.
+This document records how Google Antigravity and OpenAI Codex assisted development of **KSU Ultimate Gaming X**, alongside the maintainer's role and hardware verification.
 
 ---
 
@@ -12,6 +12,8 @@ This document transparently discloses the role of **Google Antigravity** (AI cod
   - Defines product requirements, supplies physical device diagnostics and logs, reviews changes, tests on real hardware, and manages releases (`v1.0.0`).
 - **AI Coding Assistant**: **Google Antigravity**
   - Assisted with software architecture, implementation, refactoring, automated mock test suite authoring, bilingual documentation, and CI setup under maintainer direction.
+- **AI Coding Assistant**: **[OpenAI Codex](https://openai.com/codex/)** · [official GitHub profile](https://github.com/codex)
+  - Assisted with the Redmi K20 Pro / Mi 9T Pro stock identity guard, incomplete boot counter fix, and regression tests in [pull request #1](https://github.com/hangothanhh/ksu-ultimate-gaming-x/pull/1).
 
 ---
 
@@ -38,6 +40,6 @@ This document transparently discloses the role of **Google Antigravity** (AI cod
 
 ## 4. Legal & Git Attribution Boundaries
 
-1. Contributions from **Google Antigravity** are credited purely inside repository documentation (`AI_CONTRIBUTIONS.md`, `README.md`, `NOTICE`) — **without** appending bot `Co-authored-by:` trailers to Git commits, keeping Git commit history and GitHub Contributors linked strictly to maintainer `hangothanhh`.
+1. Google Antigravity is credited in repository documentation. OpenAI Codex is credited in this document and may appear as a Git co-author on the contributions described above. Project maintainership remains with `hangothanhh`.
 2. AI attribution does **not** alter copyright ownership (`Copyright (C) 2026 hangothanhh`), does **not** override **GNU GPL v3.0 or later (`GPL-3.0-or-later`)** obligations, and preserves third-party notices in [NOTICE](NOTICE).
 3. Mentioning Google Antigravity strictly records tooling assistance and implies **no** endorsement, sponsorship, or warranty from Google.

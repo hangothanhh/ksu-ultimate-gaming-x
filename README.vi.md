@@ -286,6 +286,7 @@ python -u tests/verify_all.py
 - **Đóng góp (Credits / Contributions)**:
   - Maintainer chính: `hangothanhh` (thiết kế, kiểm chứng thực tế trên phần cứng thật và bảo trì dự án).
   - Hỗ trợ phát triển: **Google Antigravity** (hỗ trợ mã nguồn, kiểm thử và tài liệu — xem chi tiết tại **[AI_CONTRIBUTIONS.md](docs/vi/AI_CONTRIBUTIONS.md)**).
+  - Hỗ trợ sửa lỗi khởi động và tương thích thiết bị: [OpenAI Codex](https://github.com/codex). Xem [ghi nhận đóng góp](docs/vi/AI_CONTRIBUTIONS.md).
 - **Quy chuẩn PR & Quy tắc Ứng xử**: Xem **[CONTRIBUTING.md](docs/vi/CONTRIBUTING.md)** và **[CODE_OF_CONDUCT.md](docs/vi/CODE_OF_CONDUCT.md)** (chú ý quy tắc bắt buộc về minh bạch AI và chống *AI slop*).
 - **Chính sách bảo mật**: Xem **[SECURITY.md](docs/vi/SECURITY.md)**.
 - **Giấy phép**: Phát hành theo **[GNU General Public License v3.0 hoặc mới hơn (`GPL-3.0-or-later`)](LICENSE)** — Copyright (C) 2026 `hangothanhh`.
