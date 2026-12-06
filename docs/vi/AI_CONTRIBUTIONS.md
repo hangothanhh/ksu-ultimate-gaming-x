@@ -2,7 +2,7 @@
 
 > **Ngôn ngữ**: [English](../../AI_CONTRIBUTIONS.md) | **Tiếng Việt**
 
-Tài liệu này ghi nhận minh bạch sự đóng góp của công cụ AI (**Google Antigravity**) trong dự án **KSU Ultimate Gaming X**, phân tách rõ vai trò của maintainer, phạm vi hỗ trợ kỹ thuật, mức độ kiểm chứng và ranh giới pháp lý.
+Tài liệu này ghi nhận phần hỗ trợ của Google Antigravity và OpenAI Codex trong **KSU Ultimate Gaming X**, cùng vai trò của người duy trì và phạm vi đã kiểm chứng trên thiết bị.
 
 ---
 
@@ -12,6 +12,8 @@ Tài liệu này ghi nhận minh bạch sự đóng góp của công cụ AI (**
   - Định hướng tính năng, cung cấp log thực tế trên máy, rà soát thay đổi, trực tiếp kiểm chứng trên thiết bị thật và quản lý phát hành (`v1.0.0`).
 - **Công cụ AI hỗ trợ phát triển (`AI Coding Assistant`)**: **Google Antigravity**
   - Tham gia hỗ trợ kiến trúc, viết và tái cấu trúc mã nguồn, xây dựng bộ kiểm thử giả lập, tài liệu hướng dẫn người mới và cấu hình CI theo chỉ đạo của maintainer.
+- **Công cụ AI hỗ trợ phát triển**: **[OpenAI Codex](https://openai.com/codex/)** · [Hồ sơ GitHub chính thức](https://github.com/codex)
+  - Viết phần ghi nhận Codex bằng tiếng Anh và tiếng Việt, đồng thời hỗ trợ đề xuất giữ nhận diện gốc trên Redmi K20 Pro / Mi 9T Pro, sửa bộ đếm lỗi khởi động và bổ sung kiểm thử hồi quy trong [pull request #1](https://github.com/hangothanhh/ksu-ultimate-gaming-x/pull/1).
 
 ---
 
@@ -38,6 +40,6 @@ Tài liệu này ghi nhận minh bạch sự đóng góp của công cụ AI (**
 
 ## 4. Ranh giới Pháp lý & Quy tắc Git Attribution
 
-1. Việc ghi nhận đóng góp của **Google Antigravity** chỉ thực hiện trong hệ thống tài liệu của repository (`AI_CONTRIBUTIONS.md`, `README.md`, `NOTICE`) — **không** gắn trailer `Co-authored-by:` vào Git commit để giữ lịch sử Git và mục Contributors gắn với tài khoản maintainer thật `hangothanhh`.
+1. Google Antigravity và OpenAI Codex được ghi nhận cho phần việc nêu trên. Lịch sử Git cũng ghi tên Codex cho bản cập nhật ghi nhận song ngữ. Người duy trì dự án là `hangothanhh`.
 2. Ghi nhận AI **không** làm thay đổi quyền sở hữu bản quyền (`Copyright (C) 2026 hangothanhh`), không thay thế nghĩa vụ của giấy phép **GNU GPL v3.0 hoặc mới hơn (`GPL-3.0-or-later`)**, và giữ nguyên ghi công bên thứ ba trong [NOTICE](../../NOTICE).
 3. Sự xuất hiện tên Google Antigravity trong tài liệu mô tả đúng công cụ hỗ trợ đã sử dụng, **không** hàm ý Google bảo trợ, chứng thực hay chịu trách nhiệm pháp lý đối với dự án.
