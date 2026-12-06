@@ -1386,6 +1386,8 @@ def stage_6_zip_audit() -> None:
         assert_true(bad is None, f"ZIP CRC failure on: {bad}")
         names = set(zf.namelist())
         assert_true("system.prop" not in names, "system.prop must NOT be pre-baked in ZIP!")
+        assert_true("data/devices_extended.tsv" not in names and "data/devices_extended.list" not in names,
+                    "Release/public dist ZIP must NEVER bundle internal devices_extended.* catalog!")
         assert_true(not any(n.startswith("webroot/") or n == "webroot" for n in names), "ZIP must NOT contain webroot/!")
         for req in [
             "module.prop", "customize.sh", "post-fs-data.sh", "service.sh",

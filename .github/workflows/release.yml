@@ -80,6 +80,19 @@ jobs:
       - name: Run Full 7-Stage Verification
         run: python3 -u tests/verify_all.py
 
+      - name: Enforce Zero Internal Catalog Leakage Before Release
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          assert not list(Path("module/data").glob("devices_extended.*")), "Internal catalog files must not exist in release workspace"
+          for zp in Path("dist").glob("KSU-Ultimate-Gaming-X-*.zip"):
+              with zipfile.ZipFile(zp, "r") as zf:
+                  for name in zf.namelist():
+                      assert not name.startswith("data/devices_extended."), f"Extended catalog leaked into release ZIP {zp}: {name}"
+          print("Zero extended catalog leakage check PASSED.")
+          PY
+
       - name: Create Draft GitHub Release on Tag Push
         if: startsWith(github.ref, 'refs/tags/v')
         env:

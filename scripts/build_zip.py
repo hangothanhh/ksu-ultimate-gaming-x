@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import os
 import stat
@@ -14,7 +15,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MODULE_DIR = ROOT / "module"
 DIST_DIR = ROOT / "dist"
+LOCAL_DIR = ROOT / "local"
 ZIP_NAME = "KSU-Ultimate-Gaming-X-v1.0.0.zip"
+INTERNAL_ZIP_NAME = "KSU-Ultimate-Gaming-X-v1.0.0-INTERNAL-EXTENDED.zip"
+EXTENDED_REL_FILES = {"data/devices_extended.tsv", "data/devices_extended.list"}
 
 TEXT_EXTS = {
     ".sh", ".prop", ".tsv", ".json", ".conf", ".list",
@@ -52,13 +56,23 @@ def is_text_file(rel_posix: str) -> bool:
     return Path(name).suffix.lower() in TEXT_EXTS
 
 
-def build_zip() -> Path:
+def build_zip(internal_extended: bool = False) -> Path:
     if not MODULE_DIR.is_dir():
         raise RuntimeError(f"Module directory not found: {MODULE_DIR}")
 
-    DIST_DIR.mkdir(parents=True, exist_ok=True)
-    zip_path = DIST_DIR / ZIP_NAME
-    sha_path = DIST_DIR / f"{ZIP_NAME}.sha256"
+    if internal_extended:
+        ext_tsv = MODULE_DIR / "data" / "devices_extended.tsv"
+        if not ext_tsv.is_file():
+            raise RuntimeError(f"Internal extended catalog not found: {ext_tsv}")
+        out_dir = LOCAL_DIR
+        out_name = INTERNAL_ZIP_NAME
+    else:
+        out_dir = DIST_DIR
+        out_name = ZIP_NAME
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    zip_path = out_dir / out_name
+    sha_path = out_dir / f"{out_name}.sha256"
 
     all_dirs: set[str] = set()
     all_files: list[Path] = []
@@ -68,6 +82,8 @@ def build_zip() -> Path:
             raise RuntimeError("module/system.prop must not be pre-baked; customize.sh/spoof.sh creates it dynamically.")
         if rel == "webroot" or rel.startswith("webroot/"):
             raise RuntimeError("module/webroot must not exist; UI moved to standalone Rust Companion APK.")
+        if not internal_extended and rel in EXTENDED_REL_FILES:
+            continue
         if p.is_dir():
             all_dirs.add(rel)
         elif p.is_file():
@@ -114,16 +130,25 @@ def build_zip() -> Path:
             print(f"  + {legal_name:<52} mode={oct(0o644)} size={len(raw_legal)}")
 
     digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
-    sha_path.write_text(f"{digest}  {ZIP_NAME}\n", encoding="utf-8", newline="\n")
+    sha_path.write_text(f"{digest}  {out_name}\n", encoding="utf-8", newline="\n")
 
     print(f"\nBuilt: {zip_path} ({zip_path.stat().st_size} bytes)")
     print(f"SHA256: {digest}")
+    if internal_extended:
+        print("[INTERNAL ONLY - DO NOT UPLOAD TO RELEASES]")
     return zip_path
 
 
 if __name__ == "__main__":
     try:
-        build_zip()
+        parser = argparse.ArgumentParser(description="Package KSU Ultimate Gaming X KernelSU ZIP")
+        parser.add_argument(
+            "--internal-extended",
+            action="store_true",
+            help="Bundle gitignored devices_extended.tsv into local/*-INTERNAL-EXTENDED.zip (never dist/)",
+        )
+        args = parser.parse_args()
+        build_zip(internal_extended=args.internal_extended)
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         sys.exit(1)

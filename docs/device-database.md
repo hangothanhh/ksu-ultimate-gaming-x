@@ -10,9 +10,9 @@ Explains how the 34-device profile database (`devices.tsv`/`devices.json`), GPU 
 ## 2. Device Database & Compatibility Scoring
 Bundled in Git with **34 curated device profiles** in [module/data/devices.tsv](../module/data/devices.tsv) and **31 games** in [module/data/games.tsv](../module/data/games.tsv).
 
-Additionally, the engine supports **External File-List Catalogs** (kept strictly **out of Git** via `.gitignore`):
-- **Priority resolution order** (`matcher.sh`, `kgxctl`, and Rust `kgx-core`): `custom_profiles.tsv` (manual user entries) -> `device_catalog.tsv` (persistent user-imported file list under `/data/adb/ksu_gaming_x/profiles/`, preserved across module upgrades) -> `devices.tsv` (34 curated built-in profiles) -> `devices_extended.tsv` (optional local 2017–2026 extended catalog, gitignored).
-- **2017–2026 Android & Apple iPhone/iPad support**: Includes 18 chipset presets in [module/data/chipsets.tsv](../module/data/chipsets.tsv) (including `apple_a15`, `apple_a16`, `apple_a17_pro`, `apple_a18_pro`, and `apple_a19_pro`).
+Additionally, the engine supports **External File-List Catalogs** (kept **strictly internal/out of Git & GitHub Releases** via `.gitignore` and `build_zip.py` release guards):
+- **Priority resolution order** (`matcher.sh`, `kgxctl`, and Rust `kgx-core`): `custom_profiles.tsv` (manual user entries) -> `device_catalog.tsv` (persistent user-imported file list under `/data/adb/ksu_gaming_x/profiles/`, preserved across module upgrades) -> `devices.tsv` (34 curated built-in profiles) -> `devices_extended.tsv` (optional local **2015–2026** extended catalog, gitignored; public/release builds in `dist/` **never** bundle `devices_extended.*`, while internal builds require `build_zip.py --internal-extended` under `local/`).
+- **2015–2026 Android & Apple iPhone/iPad support**: Includes 18 chipset presets in [module/data/chipsets.tsv](../module/data/chipsets.tsv) (including `apple_a15`, `apple_a16`, `apple_a17_pro`, `apple_a18_pro`, and `apple_a19_pro`).
   > **Apple/iPhone Honest Limitation**: iPhone and iPad Pro profiles change Android identity properties and GameHW SoC/RAM strings to Apple identifiers (and are always scored `GPU_MISMATCH` for Android Adreno/Mali auto-matching so Android game presets are never hijacked). They **cannot** execute iOS binaries or unlock server/client features compiled exclusively for iOS builds.
 In `auto` mode, `matcher_select_auto_profile()` scores profiles using:
 - Real device GPU family (`adreno`, `mali`, `xclipse`, or neutral if `unknown`) vs profile GPU.
@@ -73,7 +73,7 @@ su -c "/data/adb/modules/ksu_ultimate_gaming_x/bin/kgxctl engine set SPOOF_RAM_G
 
 # External File-List Device Catalog Updater (.tsv 15-col or compact |-delimited .list)
 # Allowed roots: /sdcard/, /storage/emulated/0/, /data/local/tmp/, /data/adb/ksu_gaming_x/
-su -c "/data/adb/modules/ksu_ultimate_gaming_x/bin/kgxctl profiles import /sdcard/Download/devices_2017_2026.tsv replace"
+su -c "/data/adb/modules/ksu_ultimate_gaming_x/bin/kgxctl profiles import /sdcard/Download/kgx_devices_2015_2026.tsv replace"
 su -c "/data/adb/modules/ksu_ultimate_gaming_x/bin/kgxctl profiles import /sdcard/Download/extra_phones.list merge"
 su -c "/data/adb/modules/ksu_ultimate_gaming_x/bin/kgxctl profiles catalog-status"
 su -c "/data/adb/modules/ksu_ultimate_gaming_x/bin/kgxctl profiles clear-catalog"

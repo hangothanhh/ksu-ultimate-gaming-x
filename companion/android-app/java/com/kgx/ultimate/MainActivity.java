@@ -1640,7 +1640,7 @@ public final class MainActivity extends Activity {
             ui.removeCallbacks(profileSearchTask);
             profileSearchTask = null;
         }
-        EditText pSearch = styledInput("Tìm tên máy / model / hãng 2017–2026 (vd: iPhone 16, S26, Mi 15, ROG)...", profileQuery);
+        EditText pSearch = styledInput("Tìm tên máy / model / hãng 2015–2026 (vd: iPhone 16, S26, Mi 15, ROG)...", profileQuery);
         pSearch.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
@@ -1659,7 +1659,7 @@ public final class MainActivity extends Activity {
         filterCard.addView(pSearch);
         filterCard.addView(M3Views.subtitle(this, theme,
             "Tổng " + profilesData.size() + " dòng máy (Mở rộng: " + extendedCount + " • Đã nhập file: " + catalogCount
-                + ") — tìm nhanh theo tên, model, hãng, năm 2017–2026"));
+                + ") — tìm nhanh theo tên, model, hãng, năm 2015–2026"));
 
         HorizontalScrollView hsv = new HorizontalScrollView(this);
         hsv.setHorizontalScrollBarEnabled(false);
@@ -1829,7 +1829,7 @@ public final class MainActivity extends Activity {
         body.addView(M3Views.subtitle(this, theme,
             "Hỗ trợ file .tsv (15 cột chuẩn KGX) hoặc .list gọn dạng:\nid|Tên máy|Brand|Model|Device[|Product|SoC|GPU|MaxHz|RAM_GB|Category]"));
 
-        EditText ePath = styledInput("Đường dẫn file list trên máy...", "/sdcard/Download/kgx_devices_2017_2026.tsv");
+        EditText ePath = styledInput("Đường dẫn file list trên máy...", "/sdcard/Download/kgx_devices_2015_2026.tsv");
         body.addView(ePath);
 
         LinearLayout extraRow = rowButtons();

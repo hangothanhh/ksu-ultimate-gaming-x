@@ -10,9 +10,9 @@ Giải thích cách cơ sở dữ liệu 34 thiết bị (`devices.tsv`/`devices
 ## 2. Cơ sở dữ liệu thiết bị & chấm điểm tương thích
 Module đi kèm **34 hồ sơ thiết bị chuẩn** trong [module/data/devices.tsv](../../module/data/devices.tsv) và **31 tựa game** trong [module/data/games.tsv](../../module/data/games.tsv) trên Git.
 
-Ngoài ra, engine còn hỗ trợ **Trình cập nhật File List dòng máy rời** (giữ **gitignored**, không đẩy file list lớn lên Git):
-- **Thứ tự ưu tiên tra cứu** (`matcher.sh`, `kgxctl` và Rust `kgx-core`): `custom_profiles.tsv` (máy tự tạo) -> `device_catalog.tsv` (danh sách người dùng import tại `/data/adb/ksu_gaming_x/profiles/`, được bảo toàn khi nâng cấp module) -> `devices.tsv` (34 máy gốc) -> `devices_extended.tsv` (file danh sách 2017–2026 cục bộ tùy chọn, được `.gitignore`).
-- **Hỗ trợ máy Android & Apple iPhone/iPad (2017–2026)**: Đã bổ sung 18 preset SoC trong [module/data/chipsets.tsv](../../module/data/chipsets.tsv) (gồm cả `apple_a15`, `apple_a16`, `apple_a17_pro`, `apple_a18_pro`, `apple_a19_pro`).
+Ngoài ra, engine còn hỗ trợ **Trình cập nhật File List dòng máy rời** (giữ **tuyệt đối nội bộ / gitignored**, không đẩy file list lớn lên Git hay GitHub Releases):
+- **Thứ tự ưu tiên tra cứu** (`matcher.sh`, `kgxctl` và Rust `kgx-core`): `custom_profiles.tsv` (máy tự tạo) -> `device_catalog.tsv` (danh sách người dùng import tại `/data/adb/ksu_gaming_x/profiles/`, được bảo toàn khi nâng cấp module) -> `devices.tsv` (34 máy gốc) -> `devices_extended.tsv` (file danh sách **2015–2026** cục bộ tùy chọn, được `.gitignore`; bản ZIP công khai trong `dist/` **không bao giờ** kèm file này, bản nội bộ đóng gói riêng vào `local/*-INTERNAL-EXTENDED.zip` qua `--internal-extended`).
+- **Hỗ trợ máy Android & Apple iPhone/iPad (2015–2026)**: Đã bổ sung 18 preset SoC trong [module/data/chipsets.tsv](../../module/data/chipsets.tsv) (gồm cả `apple_a15`, `apple_a16`, `apple_a17_pro`, `apple_a18_pro`, `apple_a19_pro`).
   > **Giới hạn thực tế của profile Apple/iPhone**: Profile iPhone/iPad Pro chỉ thay đổi chuỗi nhận diện Apple (`iPhone17,2`, SoC/RAM) trong Android; thuật toán chấm điểm luôn gắn `GPU_MISMATCH` để không làm sai lệch auto-match của game Android. Profile này **không thể** chạy file thực thi iOS hay mở khóa tính năng chỉ biên dịch riêng cho bản client iOS.
 Khi ở chế độ `auto`, `matcher_select_auto_profile()` tính điểm dựa trên:
 - Họ GPU thật của máy (`adreno`, `mali`, `xclipse`, hoặc neutral khi `unknown`) vs GPU của profile.
@@ -73,7 +73,7 @@ su -c "/data/adb/modules/ksu_ultimate_gaming_x/bin/kgxctl engine set SPOOF_RAM_G
 
 # Trình cập nhật File List dòng máy rời (.tsv 15 cột hoặc .list phân tách dấu |)
 # Thư mục cho phép: /sdcard/, /storage/emulated/0/, /data/local/tmp/, /data/adb/ksu_gaming_x/
-su -c "/data/adb/modules/ksu_ultimate_gaming_x/bin/kgxctl profiles import /sdcard/Download/devices_2017_2026.tsv replace"
+su -c "/data/adb/modules/ksu_ultimate-gaming-x/bin/kgxctl profiles import /sdcard/Download/kgx_devices_2015_2026.tsv replace"
 su -c "/data/adb/modules/ksu_ultimate_gaming_x/bin/kgxctl profiles import /sdcard/Download/extra_phones.list merge"
 su -c "/data/adb/modules/ksu_ultimate_gaming_x/bin/kgxctl profiles catalog-status"
 su -c "/data/adb/modules/ksu_ultimate_gaming_x/bin/kgxctl profiles clear-catalog"
