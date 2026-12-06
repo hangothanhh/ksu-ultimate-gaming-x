@@ -211,12 +211,10 @@ EOF
     printf '%s|%s|%s\n' "$MATCH_SCORE" "$MATCH_COMPAT" "$MATCH_REASON"
 }
 
-# Picks the highest-scoring safe profile for <pkg> given actual hardware (zero forks inside loop)
+# Picks the highest-scoring safe profile for <pkg> given actual hardware (single-pass O(N) awk)
 matcher_select_auto_profile() {
     local pkg="${1:-}"
-    local best_id="" best_score=-1 best_compat="" best_reason=""
-    local grow="" pref_adreno="" pref_mali="" _s
-    local src pid p_gpu p_tier p_hz
+    local grow="" pref_adreno="" pref_mali="" _s src out=""
 
     hw_load
 
@@ -229,36 +227,128 @@ EOF
         fi
     fi
 
-    local seen_ids="|"
-    for src in \
-        "$KGX_DATA_DIR/profiles/custom_profiles.tsv" \
-        "$KGX_DATA_DIR/profiles/device_catalog.tsv" \
-        "$KGX_MODDIR/data/devices.tsv" \
-        "$KGX_MODDIR/data/devices_extended.tsv"; do
-        [ -f "$src" ] || continue
-        while IFS='	' read -r pid _s _s _s p_gpu p_tier p_hz _s || [ -n "$pid" ]; do
-            case "$pid" in
-                ''|\#*) continue ;;
-            esac
-            case "$seen_ids" in
-                *"|$pid|"*) continue ;;
-            esac
-            seen_ids="${seen_ids}${pid}|"
-            matcher_score_fields "$pid" "$p_gpu" "$p_tier" "$p_hz" "$pref_adreno" "$pref_mali"
-            if [ "$MATCH_SCORE" -gt "$best_score" ] 2>/dev/null; then
-                best_score="$MATCH_SCORE"
-                best_id="$pid"
-                best_compat="$MATCH_COMPAT"
-                best_reason="$MATCH_REASON"
-            fi
-        done < "$src"
-    done
+    out="$({
+        for src in \
+            "$KGX_DATA_DIR/profiles/custom_profiles.tsv" \
+            "$KGX_DATA_DIR/profiles/device_catalog.tsv" \
+            "$KGX_MODDIR/data/devices.tsv" \
+            "$KGX_MODDIR/data/devices_extended.tsv"; do
+            [ -f "$src" ] || continue
+            cat "$src" 2>/dev/null || true
+            printf '\n'
+        done
+    } | awk -F '\t' \
+        -v gpu_vendor="${GPU_VENDOR:-unknown}" \
+        -v hw_tier="${HW_TIER:-2}" \
+        -v max_hz="${DISPLAY_MAX_HZ:-60}" \
+        -v pref_adreno="$pref_adreno" \
+        -v pref_mali="$pref_mali" '
+    BEGIN {
+        best_id = ""
+        best_score = -1
+        best_compat = "FALLBACK"
+        best_reason = "Default fallback profile"
+        if (gpu_vendor == "") gpu_vendor = "unknown"
+        ht = (hw_tier ~ /^[0-9]+$/) ? (hw_tier + 0) : 2
+        mhz = (max_hz ~ /^[0-9]+$/) ? (max_hz + 0) : 60
+    }
+    {
+        sub(/\r$/, "")
+        if ($0 ~ /^[ \t]*$/ || $0 ~ /^[ \t]*#/) next
+        if (NF < 7) next
+        pid = $1
+        if (pid == "" || seen[pid]++) next
 
-    if [ -z "$best_id" ]; then
-        best_id="rog_phone_9_pro"
-        best_score=50
-        best_compat="FALLBACK"
-        best_reason="Default fallback profile"
-    fi
-    printf '%s|%s|%s|%s\n' "$best_id" "$best_score" "$best_compat" "$best_reason"
+        p_gpu = $5
+        p_tier = ($6 ~ /^[0-9]+$/) ? ($6 + 0) : 2
+        p_hz = ($7 ~ /^[0-9]+$/) ? ($7 + 0) : 120
+
+        score = 0
+        reason = ""
+        if (gpu_vendor == "unknown") {
+            score += 30
+            reason = "GPU unknown (neutral)"
+        } else if (p_gpu == gpu_vendor) {
+            score += 50
+            reason = "Exact GPU match (" p_gpu ")"
+        } else if (p_gpu == "apple") {
+            score -= 40
+            reason = "GPU_MISMATCH (real=" gpu_vendor " vs profile=apple)"
+        } else if (gpu_vendor == "xclipse") {
+            if (p_gpu == "adreno" && pref_adreno != "" && pid == pref_adreno) {
+                score += 30
+                reason = "Exynos Xclipse + game-preferred whitelist profile"
+            } else if (p_gpu == "adreno" && p_tier >= 3) {
+                score += 20
+                reason = "Exynos Xclipse + flagship whitelist profile"
+            } else {
+                score += 10
+                reason = "Exynos Xclipse compatible profile"
+            }
+        } else {
+            score -= 40
+            reason = "GPU_MISMATCH (real=" gpu_vendor " vs profile=" p_gpu ")"
+        }
+
+        if (pref_adreno != "" || pref_mali != "") {
+            if (gpu_vendor == "adreno" && pid == pref_adreno) {
+                score += 35
+                reason = reason "; Game primary Adreno match"
+            } else if (gpu_vendor == "xclipse" && pid == pref_adreno) {
+                score += 35
+                reason = reason "; Game primary whitelist match for Exynos"
+            } else if (gpu_vendor == "mali" && pid == pref_mali) {
+                score += 35
+                reason = reason "; Game primary Mali match"
+            } else if (pid == pref_adreno || pid == pref_mali) {
+                score += 10
+                reason = reason "; Game secondary match"
+            }
+        }
+
+        td = p_tier - ht
+        if (td < 0) td = -td
+        if (td == 0) {
+            score += 15
+            reason = reason "; Tier " p_tier " match"
+        } else if (td == 1) {
+            score += 8
+            reason = reason "; Tier within 1"
+        }
+
+        if (p_hz >= mhz) {
+            score += 10
+        } else if (p_hz >= 90) {
+            score += 5
+        }
+
+        if (score < 0) score = 0
+        if (score > 100) score = 100
+
+        if (p_gpu != gpu_vendor && gpu_vendor != "unknown" && (gpu_vendor != "xclipse" || p_gpu == "apple")) {
+            compat = "GPU_MISMATCH"
+        } else if (score >= 70) {
+            compat = "OPTIMAL"
+        } else if (score >= 45) {
+            compat = "COMPATIBLE"
+        } else {
+            compat = "LOW"
+        }
+
+        if (score > best_score) {
+            best_score = score
+            best_id = pid
+            best_compat = compat
+            best_reason = reason
+        }
+    }
+    END {
+        if (best_id == "") {
+            print "rog_phone_9_pro|50|FALLBACK|Default fallback profile"
+        } else {
+            printf "%s|%d|%s|%s\n", best_id, best_score, best_compat, best_reason
+        }
+    }' )"
+    [ -n "$out" ] || out="rog_phone_9_pro|50|FALLBACK|Default fallback profile"
+    printf '%s\n' "$out"
 }

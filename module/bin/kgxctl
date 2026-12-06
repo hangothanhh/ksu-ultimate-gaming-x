@@ -432,9 +432,7 @@ cmd_games_upsert() {
 
 cmd_profiles_list() {
     local pkg="${1:-}"
-    local first=1 src pid label cat soc gpu tier max_hz ram brand mfg model dev prod fp notes is_cust src_tag
-    local grow="" pref_adreno="" pref_mali="" _s
-    local seen_ids="|" total_cnt=0 catalog_cnt=0 extended_cnt=0
+    local src grow="" pref_adreno="" pref_mali="" _s
 
     hw_load
     if [ -n "$pkg" ]; then
@@ -446,53 +444,161 @@ EOF
         fi
     fi
 
-    printf '{"gpu_vendor":"%s","hw_tier":%s,"profiles":[' "$(json_escape "$GPU_VENDOR")" "${HW_TIER:-2}"
-
-    for src in \
-        "$KGX_DATA_DIR/profiles/custom_profiles.tsv" \
-        "$KGX_DATA_DIR/profiles/device_catalog.tsv" \
-        "$KGX_MODDIR/data/devices.tsv" \
-        "$KGX_MODDIR/data/devices_extended.tsv"; do
-        [ -f "$src" ] || continue
-        case "$src" in
-            *custom_profiles.tsv) is_cust="true"; src_tag="custom" ;;
-            *device_catalog.tsv) is_cust="false"; src_tag="catalog" ;;
-            *devices_extended.tsv) is_cust="false"; src_tag="extended" ;;
-            *) is_cust="false"; src_tag="builtin" ;;
-        esac
-        while IFS='	' read -r pid label cat soc gpu tier max_hz ram brand mfg model dev prod fp notes || [ -n "$pid" ]; do
-            case "$pid" in ''|\#*) continue ;; esac
-            case "$seen_ids" in *"|$pid|"*) continue ;; esac
-            seen_ids="${seen_ids}${pid}|"
-            total_cnt=$((total_cnt + 1))
-            [ "$src_tag" = "catalog" ] && catalog_cnt=$((catalog_cnt + 1))
-            [ "$src_tag" = "extended" ] && extended_cnt=$((extended_cnt + 1))
-
-            notes="${notes%$KGX_CR}"
-            [ "$fp" = "-" ] && fp=""
-            matcher_score_fields "$pid" "$gpu" "$tier" "$max_hz" "$pref_adreno" "$pref_mali"
-
-            [ "$first" -eq 0 ] && printf ','
-            first=0
-            case "${pid}${label}${cat}${soc}${gpu}${brand}${mfg}${model}${dev}${prod}${fp}${notes}${MATCH_REASON}" in
-                *\\*|*\"*|*"$KGX_NL"*)
-                    printf '{"id":"%s","label":"%s","category":"%s","soc_family":"%s","gpu_family":"%s","tier":%s,"max_hz":%s,"ram_gb":%s,"brand":"%s","manufacturer":"%s","model":"%s","device":"%s","product":"%s","fingerprint":"%s","notes":"%s","custom":%s,"source":"%s","compat_score":%s,"compat_level":"%s","compat_reason":"%s"}' \
-                        "$(json_escape "$pid")" "$(json_escape "$label")" "$(json_escape "$cat")" \
-                        "$(json_escape "$soc")" "$(json_escape "$gpu")" "${tier:-2}" "${max_hz:-120}" "${ram:-12}" \
-                        "$(json_escape "$brand")" "$(json_escape "$mfg")" "$(json_escape "$model")" \
-                        "$(json_escape "$dev")" "$(json_escape "$prod")" "$(json_escape "$fp")" \
-                        "$(json_escape "$notes")" "$is_cust" "$src_tag" "$MATCH_SCORE" "$(json_escape "$MATCH_COMPAT")" "$(json_escape "$MATCH_REASON")"
-                    ;;
-                *)
-                    printf '{"id":"%s","label":"%s","category":"%s","soc_family":"%s","gpu_family":"%s","tier":%s,"max_hz":%s,"ram_gb":%s,"brand":"%s","manufacturer":"%s","model":"%s","device":"%s","product":"%s","fingerprint":"%s","notes":"%s","custom":%s,"source":"%s","compat_score":%s,"compat_level":"%s","compat_reason":"%s"}' \
-                        "$pid" "$label" "$cat" "$soc" "$gpu" "${tier:-2}" "${max_hz:-120}" "${ram:-12}" \
-                        "$brand" "$mfg" "$model" "$dev" "$prod" "$fp" \
-                        "$notes" "$is_cust" "$src_tag" "$MATCH_SCORE" "$MATCH_COMPAT" "$MATCH_REASON"
-                    ;;
+    {
+        for src in \
+            "$KGX_DATA_DIR/profiles/custom_profiles.tsv" \
+            "$KGX_DATA_DIR/profiles/device_catalog.tsv" \
+            "$KGX_MODDIR/data/devices.tsv" \
+            "$KGX_MODDIR/data/devices_extended.tsv"; do
+            [ -f "$src" ] || continue
+            case "$src" in
+                *custom_profiles.tsv) printf '===KGX_SRC:custom===\n' ;;
+                *device_catalog.tsv) printf '===KGX_SRC:catalog===\n' ;;
+                *devices_extended.tsv) printf '===KGX_SRC:extended===\n' ;;
+                *) printf '===KGX_SRC:builtin===\n' ;;
             esac
-        done < "$src"
-    done
-    printf '],"total_count":%s,"catalog_count":%s,"extended_count":%s}\n' "$total_cnt" "$catalog_cnt" "$extended_cnt"
+            cat "$src" 2>/dev/null || true
+            printf '\n'
+        done
+    } | awk -F '\t' \
+        -v gpu_vendor="${GPU_VENDOR:-unknown}" \
+        -v hw_tier="${HW_TIER:-2}" \
+        -v max_hz="${DISPLAY_MAX_HZ:-60}" \
+        -v pref_adreno="$pref_adreno" \
+        -v pref_mali="$pref_mali" '
+    BEGIN {
+        first = 1
+        total_cnt = 0
+        catalog_cnt = 0
+        extended_cnt = 0
+        src_tag = "builtin"
+        is_cust = "false"
+        if (gpu_vendor == "") gpu_vendor = "unknown"
+        ht = (hw_tier ~ /^[0-9]+$/) ? (hw_tier + 0) : 2
+        mhz = (max_hz ~ /^[0-9]+$/) ? (max_hz + 0) : 60
+        gv_esc = gpu_vendor
+        gsub(/\\/, "\\\\", gv_esc)
+        gsub(/"/, "\\\"", gv_esc)
+        printf "{\"gpu_vendor\":\"%s\",\"hw_tier\":%d,\"profiles\":[", gv_esc, ht
+    }
+    {
+        sub(/\r$/, "")
+        if ($0 == "===KGX_SRC:custom===") { src_tag = "custom"; is_cust = "true"; next }
+        if ($0 == "===KGX_SRC:catalog===") { src_tag = "catalog"; is_cust = "false"; next }
+        if ($0 == "===KGX_SRC:builtin===") { src_tag = "builtin"; is_cust = "false"; next }
+        if ($0 == "===KGX_SRC:extended===") { src_tag = "extended"; is_cust = "false"; next }
+        if ($0 ~ /^[ \t]*$/ || $0 ~ /^[ \t]*#/) next
+        if (NF < 14) next
+
+        pid = $1
+        if (pid == "" || seen[pid]++) next
+
+        total_cnt++
+        if (src_tag == "catalog") catalog_cnt++
+        else if (src_tag == "extended") extended_cnt++
+
+        p_gpu = $5
+        p_tier = ($6 ~ /^[0-9]+$/) ? ($6 + 0) : 2
+        p_hz = ($7 ~ /^[0-9]+$/) ? ($7 + 0) : 120
+        p_ram = ($8 ~ /^[0-9]+$/) ? ($8 + 0) : 12
+
+        score = 0
+        reason = ""
+        if (gpu_vendor == "unknown") {
+            score += 30
+            reason = "GPU unknown (neutral)"
+        } else if (p_gpu == gpu_vendor) {
+            score += 50
+            reason = "Exact GPU match (" p_gpu ")"
+        } else if (p_gpu == "apple") {
+            score -= 40
+            reason = "GPU_MISMATCH (real=" gpu_vendor " vs profile=apple)"
+        } else if (gpu_vendor == "xclipse") {
+            if (p_gpu == "adreno" && pref_adreno != "" && pid == pref_adreno) {
+                score += 30
+                reason = "Exynos Xclipse + game-preferred whitelist profile"
+            } else if (p_gpu == "adreno" && p_tier >= 3) {
+                score += 20
+                reason = "Exynos Xclipse + flagship whitelist profile"
+            } else {
+                score += 10
+                reason = "Exynos Xclipse compatible profile"
+            }
+        } else {
+            score -= 40
+            reason = "GPU_MISMATCH (real=" gpu_vendor " vs profile=" p_gpu ")"
+        }
+
+        if (pref_adreno != "" || pref_mali != "") {
+            if (gpu_vendor == "adreno" && pid == pref_adreno) {
+                score += 35
+                reason = reason "; Game primary Adreno match"
+            } else if (gpu_vendor == "xclipse" && pid == pref_adreno) {
+                score += 35
+                reason = reason "; Game primary whitelist match for Exynos"
+            } else if (gpu_vendor == "mali" && pid == pref_mali) {
+                score += 35
+                reason = reason "; Game primary Mali match"
+            } else if (pid == pref_adreno || pid == pref_mali) {
+                score += 10
+                reason = reason "; Game secondary match"
+            }
+        }
+
+        td = p_tier - ht
+        if (td < 0) td = -td
+        if (td == 0) {
+            score += 15
+            reason = reason "; Tier " p_tier " match"
+        } else if (td == 1) {
+            score += 8
+            reason = reason "; Tier within 1"
+        }
+
+        if (p_hz >= mhz) {
+            score += 10
+        } else if (p_hz >= 90) {
+            score += 5
+        }
+
+        if (score < 0) score = 0
+        if (score > 100) score = 100
+
+        if (p_gpu != gpu_vendor && gpu_vendor != "unknown" && (gpu_vendor != "xclipse" || p_gpu == "apple")) {
+            compat = "GPU_MISMATCH"
+        } else if (score >= 70) {
+            compat = "OPTIMAL"
+        } else if (score >= 45) {
+            compat = "COMPATIBLE"
+        } else {
+            compat = "LOW"
+        }
+
+        notes = ""
+        if (NF >= 15) {
+            notes = $15
+            for (k = 16; k <= NF; k++) notes = notes " " $k
+        }
+
+        v[1] = pid; v[2] = $2; v[3] = $3; v[4] = $4; v[5] = p_gpu
+        v[6] = $9; v[7] = $10; v[8] = $11; v[9] = $12; v[10] = $13
+        v[11] = ($14 == "-") ? "" : $14
+        v[12] = notes; v[13] = compat; v[14] = reason
+        for (k = 1; k <= 14; k++) {
+            gsub(/[\r\n]/, " ", v[k])
+            gsub(/\\/, "\\\\", v[k])
+            gsub(/"/, "\\\"", v[k])
+        }
+
+        if (!first) printf ","
+        first = 0
+        printf "{\"id\":\"%s\",\"label\":\"%s\",\"category\":\"%s\",\"soc_family\":\"%s\",\"gpu_family\":\"%s\",\"tier\":%d,\"max_hz\":%d,\"ram_gb\":%d,\"brand\":\"%s\",\"manufacturer\":\"%s\",\"model\":\"%s\",\"device\":\"%s\",\"product\":\"%s\",\"fingerprint\":\"%s\",\"notes\":\"%s\",\"custom\":%s,\"source\":\"%s\",\"compat_score\":%d,\"compat_level\":\"%s\",\"compat_reason\":\"%s\"}",
+            v[1], v[2], v[3], v[4], v[5], p_tier, p_hz, p_ram,
+            v[6], v[7], v[8], v[9], v[10], v[11], v[12], is_cust, src_tag, score, v[13], v[14]
+    }
+    END {
+        printf "],\"total_count\":%d,\"catalog_count\":%d,\"extended_count\":%d}\n", total_cnt, catalog_cnt, extended_cnt
+    }'
 }
 
 cmd_engine_get() {

@@ -95,6 +95,7 @@ public final class MainActivity extends Activity {
     private String profileQuery = "";
     private String profileCat = "all";
     private int profileVisibleLimit = 60;
+    private Runnable profileSearchTask = null;
     private long catalogCount = 0;
     private long extendedCount = 0;
     private String touchOut = "";
@@ -1635,14 +1636,24 @@ public final class MainActivity extends Activity {
         LinearLayout profilesBox = new LinearLayout(this);
         profilesBox.setOrientation(LinearLayout.VERTICAL);
 
+        if (profileSearchTask != null) {
+            ui.removeCallbacks(profileSearchTask);
+            profileSearchTask = null;
+        }
         EditText pSearch = styledInput("Tìm tên máy / model / hãng 2017–2026 (vd: iPhone 16, S26, Mi 15, ROG)...", profileQuery);
         pSearch.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             public void onTextChanged(CharSequence s, int a, int b, int c) {}
             public void afterTextChanged(Editable s) {
                 profileQuery = s.toString();
-                profileVisibleLimit = 60;
-                fillProfilesList(profilesBox, activeId);
+                if (profileSearchTask != null) {
+                    ui.removeCallbacks(profileSearchTask);
+                }
+                profileSearchTask = () -> {
+                    profileVisibleLimit = 60;
+                    fillProfilesList(profilesBox, activeId);
+                };
+                ui.postDelayed(profileSearchTask, 120L);
             }
         });
         filterCard.addView(pSearch);
@@ -1657,10 +1668,13 @@ public final class MainActivity extends Activity {
             {"all", "Tất cả"},
             {"flagship_new", "2025–2026 Mới"},
             {"gaming", "ROG / RedMagic"},
-            {"xiaomi_flagship", "Xiaomi / Redmi"},
+            {"xiaomi_flagship", "Xiaomi / Redmi / POCO"},
             {"samsung_ultra", "Samsung"},
             {"iphone", "iPhone / Apple"},
-            {"other_brands", "OnePlus / Pixel / Khác"}
+            {"oppo_oneplus", "OPPO / OnePlus / realme"},
+            {"vivo_iqoo", "vivo / iQOO"},
+            {"huawei_honor", "Huawei / Honor"},
+            {"other_brands", "Pixel / Sony / Khác"}
         };
         for (String[] c : cats) {
             boolean act = c[0].equals(profileCat);
@@ -1686,19 +1700,26 @@ public final class MainActivity extends Activity {
         String gpu = JsonLite.str(p, "gpu_family", "");
         String notes = JsonLite.str(p, "notes", "");
         boolean isCust = JsonLite.bool(p, "custom", false);
+        String bl = brand.toLowerCase(Locale.ROOT);
 
-        if ("flagship_new".equals(profileCat) && !NEW_FLAGSHIPS.contains(pid) && !notes.contains("2025") && !notes.contains("2026") && !isCust) return false;
+        if ("flagship_new".equals(profileCat) && !NEW_FLAGSHIPS.contains(pid) && !notes.contains("2025") && !notes.contains("2026") && !label.contains("2025") && !label.contains("2026") && !isCust) return false;
         if ("gaming".equals(profileCat) && !"rog_phone".equals(cat) && !"redmagic".equals(cat) && !"black_shark".equals(cat) && !"gaming".equals(cat)) return false;
-        if ("xiaomi_flagship".equals(profileCat) && !"xiaomi_flagship".equals(cat) && !"xiaomi".equalsIgnoreCase(brand) && !"redmi".equalsIgnoreCase(brand) && !"poco".equalsIgnoreCase(brand)) return false;
-        if ("samsung_ultra".equals(profileCat) && !"samsung_ultra".equals(cat) && !"samsung".equalsIgnoreCase(brand)) return false;
-        if ("iphone".equals(profileCat) && !"iphone".equals(cat) && !"apple".equals(gpu) && !"apple".equalsIgnoreCase(brand)) return false;
+        if ("xiaomi_flagship".equals(profileCat) && !"xiaomi_flagship".equals(cat) && !bl.equals("xiaomi") && !bl.equals("redmi") && !bl.equals("poco")) return false;
+        if ("samsung_ultra".equals(profileCat) && !"samsung_ultra".equals(cat) && !bl.equals("samsung")) return false;
+        if ("iphone".equals(profileCat) && !"iphone".equals(cat) && !"apple".equals(gpu) && !bl.equals("apple")) return false;
+        if ("oppo_oneplus".equals(profileCat) && !bl.equals("oppo") && !bl.equals("oneplus") && !bl.equals("realme")) return false;
+        if ("vivo_iqoo".equals(profileCat) && !bl.equals("vivo") && !bl.equals("iqoo")) return false;
+        if ("huawei_honor".equals(profileCat) && !bl.equals("huawei") && !bl.equals("honor")) return false;
         if ("other_brands".equals(profileCat)) {
-            if ("apple".equals(gpu) || "samsung".equalsIgnoreCase(brand) || "xiaomi".equalsIgnoreCase(brand)
-                || "redmi".equalsIgnoreCase(brand) || "poco".equalsIgnoreCase(brand)) {
+            if ("apple".equals(gpu) || bl.equals("apple") || bl.equals("samsung")
+                || bl.equals("xiaomi") || bl.equals("redmi") || bl.equals("poco")
+                || bl.equals("oppo") || bl.equals("oneplus") || bl.equals("realme")
+                || bl.equals("vivo") || bl.equals("iqoo")
+                || bl.equals("huawei") || bl.equals("honor")) {
                 return false;
             }
         }
-        if (!q.isEmpty() && !(label + " " + model + " " + brand + " " + pid + " " + soc + " " + notes).toLowerCase().contains(q)) {
+        if (!q.isEmpty() && !(label + " " + model + " " + brand + " " + pid + " " + soc + " " + notes).toLowerCase(Locale.ROOT).contains(q)) {
             return false;
         }
         return true;
@@ -1706,7 +1727,7 @@ public final class MainActivity extends Activity {
 
     private void fillProfilesList(LinearLayout profilesBox, String activeId) {
         profilesBox.removeAllViews();
-        String q = profileQuery.toLowerCase().trim();
+        String q = profileQuery.toLowerCase(Locale.ROOT).trim();
         List<Map<String, Object>> matched = new ArrayList<>();
         Map<String, Object> activeMatch = null;
         for (Map<String, Object> p : profilesData) {
@@ -1721,7 +1742,18 @@ public final class MainActivity extends Activity {
         if (activeMatch != null) ordered.add(activeMatch);
         ordered.addAll(matched);
 
+        if (ordered.isEmpty()) {
+            LinearLayout empty = M3Views.card(this, theme, false);
+            empty.addView(M3Views.subtitle(this, theme, "Không tìm thấy dòng máy phù hợp với bộ lọc hiện tại."));
+            profilesBox.addView(empty);
+            return;
+        }
+
         int renderCount = Math.min(ordered.size(), profileVisibleLimit);
+        if (ordered.size() > 60 || !q.isEmpty() || !"all".equals(profileCat)) {
+            profilesBox.addView(M3Views.subtitle(this, theme,
+                "Đang hiện " + renderCount + " / " + ordered.size() + " máy khớp"));
+        }
         for (int i = 0; i < renderCount; i++) {
             Map<String, Object> p = ordered.get(i);
             String pid = JsonLite.str(p, "id", "");
